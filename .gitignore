@@ -1,0 +1,24 @@
+# Python virtual environments & caches
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
+
+# Raw and clean data contents (keep folders via .gitkeep and fetch script)
+backend/data/raw/*
+!backend/data/raw/.gitkeep
+!backend/data/raw/fetch_data.py
+backend/data/clean/*
+!backend/data/clean/.gitkeep
+
+# OS / Editor
+.DS_Store
+.env
