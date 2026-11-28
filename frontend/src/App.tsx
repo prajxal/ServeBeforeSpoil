@@ -1,13 +1,294 @@
-export function App() {
+import { useCallback, useEffect, useState } from "react";
+import {
+  fetchAssignmentExplanation,
+  fetchDashboardData,
+  recomputeAssignments,
+  type DashboardData,
+} from "./api";
+import { AnalyticsCharts } from "./components/AnalyticsCharts";
+import { AssignmentExplainPanel } from "./components/AssignmentExplainPanel";
+import { DashboardGuide } from "./components/DashboardGuide";
+import { DispatchMap } from "./components/DispatchMap";
+import { KpiCards } from "./components/KpiCards";
+import { WeightControls } from "./components/WeightControls";
+import type { AssignmentExplanationResponse, WeightsDict } from "./types";
+
+function DashboardSkeleton() {
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900 p-8">
-      <div className="mx-auto max-w-4xl">
-        <h1 className="text-3xl font-bold tracking-tight">ServeBeforeSpoil</h1>
-        <p className="mt-2 text-slate-600">
-          Perishable food rescue dispatch and route analytics platform.
-        </p>
+    <div aria-busy="true" className="space-y-6">
+      <div
+        role="status"
+        className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600"
+      >
+        Loading orders, volunteer shifts, and optimal dispatch assignments…
       </div>
-    </main>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, idx) => (
+          <div
+            key={idx}
+            className="h-24 animate-pulse rounded-lg border border-slate-200 bg-white p-4"
+          >
+            <div className="h-3 w-24 rounded bg-slate-200" />
+            <div className="mt-3 h-6 w-16 rounded bg-slate-200" />
+            <div className="mt-2 h-2.5 w-32 rounded bg-slate-100" />
+          </div>
+        ))}
+      </div>
+
+      <div className="h-32 animate-pulse rounded-lg border border-slate-200 bg-white p-4" />
+      <div className="h-[460px] animate-pulse rounded-lg border border-slate-200 bg-white p-4" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="h-72 animate-pulse rounded-lg border border-slate-200 bg-white p-4" />
+        <div className="h-72 animate-pulse rounded-lg border border-slate-200 bg-white p-4" />
+      </div>
+    </div>
+  );
+}
+
+export function App() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [updatingWeights, setUpdatingWeights] = useState(false);
+  const [recomputeError, setRecomputeError] = useState<string | null>(null);
+  const [reshuffledCount, setReshuffledCount] = useState<number | null>(null);
+
+  const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
+  const [explanation, setExplanation] = useState<AssignmentExplanationResponse | null>(null);
+  const [explainLoading, setExplainLoading] = useState(false);
+  const [explainError, setExplainError] = useState<string | null>(null);
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetchDashboardData();
+      setData(res);
+      setRecomputeError(null);
+    } catch (err: unknown) {
+      setLoadError(
+        err instanceof Error ? err.message : "Failed to connect to the backend API."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    if (selectedOrderId === null) {
+      setExplanation(null);
+      setExplainError(null);
+      return;
+    }
+
+    let active = true;
+    setExplainLoading(true);
+    setExplainError(null);
+    fetchAssignmentExplanation(selectedOrderId)
+      .then((res) => {
+        if (active) {
+          setExplanation(res);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setExplainError(
+            err instanceof Error ? err.message : "Failed to load match explanation."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setExplainLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedOrderId]);
+
+  async function handleCommitWeights(weights: WeightsDict) {
+    if (!data) {
+      return;
+    }
+
+    const prevMap = new Map(
+      data.assignments.assignments.map((a) => [
+        a.request_id,
+        `${a.volunteer_id}:${a.round_number}`,
+      ])
+    );
+
+    setUpdatingWeights(true);
+    setRecomputeError(null);
+    try {
+      const updated = await recomputeAssignments(weights);
+      let changed = 0;
+      for (const a of updated.assignments.assignments) {
+        if (prevMap.get(a.request_id) !== `${a.volunteer_id}:${a.round_number}`) {
+          changed += 1;
+        }
+      }
+
+      setReshuffledCount(changed);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              assignments: updated.assignments,
+              metrics: updated.metrics,
+            }
+          : prev
+      );
+
+      if (selectedOrderId !== null) {
+        setExplainLoading(true);
+        try {
+          const refreshedExplain = await fetchAssignmentExplanation(selectedOrderId);
+          setExplanation(refreshedExplain);
+          setExplainError(null);
+        } catch (err: unknown) {
+          setExplainError(
+            err instanceof Error ? err.message : "Failed to refresh match explanation."
+          );
+        } finally {
+          setExplainLoading(false);
+        }
+      }
+    } catch (err: unknown) {
+      setRecomputeError(
+        err instanceof Error ? err.message : "Failed to recompute assignments."
+      );
+    } finally {
+      setUpdatingWeights(false);
+    }
+  }
+
+  const selectedOrder =
+    data && selectedOrderId !== null
+      ? data.orders.find((o) => o.request_id === selectedOrderId) ?? null
+      : null;
+
+  const isEmptyDataset =
+    data !== null && (data.orders.length === 0 || data.volunteers.length === 0);
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            ServeBeforeSpoil Dispatch Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Perishable food rescue matching overview across orders, volunteer shifts, and assignment quality.
+          </p>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+        <DashboardGuide />
+
+        {loading && <DashboardSkeleton />}
+
+        {!loading && loadError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900"
+          >
+            <div>
+              <p className="font-semibold">Backend service unavailable</p>
+              <p className="mt-1 text-xs text-red-800">
+                {loadError}. Start the API via <code>make dev-backend</code> or{" "}
+                <code>docker compose up</code> and retry.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadDashboard()}
+              className="min-h-8 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100"
+            >
+              Retry Connection
+            </button>
+          </div>
+        )}
+
+        {!loading && !loadError && isEmptyDataset && (
+          <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-700">
+            No cleaned orders or volunteers were returned by the backend. Run the data fetch and cleaning pipeline first.
+          </div>
+        )}
+
+        {!loading && !loadError && data && !isEmptyDataset && (
+          <>
+            {recomputeError && (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+              >
+                <span>
+                  <strong>Weight update failed:</strong> {recomputeError}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRecomputeError(null)}
+                  className="rounded border border-amber-300 bg-white px-2 py-1 font-medium text-amber-900 hover:bg-amber-100"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            <KpiCards metrics={data.metrics} />
+
+            <WeightControls
+              activeWeights={data.metrics.active_weights}
+              updating={updatingWeights}
+              reshuffledCount={reshuffledCount}
+              onCommitWeights={handleCommitWeights}
+            />
+
+            <div
+              className={
+                selectedOrderId !== null
+                  ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_430px] lg:items-start"
+                  : ""
+              }
+            >
+              <DispatchMap
+                orders={data.orders}
+                volunteers={data.volunteers}
+                assignments={data.assignments.assignments}
+                selectedOrderId={selectedOrderId}
+                onSelectOrder={setSelectedOrderId}
+              />
+
+              {selectedOrderId !== null && (
+                <AssignmentExplainPanel
+                  order={selectedOrder}
+                  explanation={explanation}
+                  loading={explainLoading}
+                  error={explainError}
+                  onClose={() => setSelectedOrderId(null)}
+                />
+              )}
+            </div>
+
+            <AnalyticsCharts
+              orders={data.orders}
+              volunteers={data.volunteers}
+              assignments={data.assignments.assignments}
+            />
+          </>
+        )}
+      </main>
+    </div>
   );
 }
 
