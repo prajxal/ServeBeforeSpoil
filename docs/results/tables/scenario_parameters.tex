@@ -1,0 +1,20 @@
+\begin{table}[htbp]
+\centering
+\caption{Default Scenario Parameters (Simulated Windows)}
+\begin{tabular}{lll}
+\hline
+Parameter & Value & Provenance \\
+\hline
+mode & simulated & Simulated \\
+default\_seed & 42 & Simulated \\
+evaluation\_seeds & 42..71 (30 seeds) & Simulated \\
+day\_window & 09:00-17:00 & Real / Config \\
+slot\_minutes & 30 (16 slots) & Config \\
+ready\_window & 09:00-15:00 (15m step) & Simulated \\
+shelf\_life\_choices\_min & 90, 120, 180, 240 & Simulated \\
+shelf\_life\_probs & 0.25, 0.35, 0.25, 0.15 & Simulated \\
+use\_end\_location & True & Config \\
+weights & distance=0.35, freshness=0.25, capacity=0.20, urgency=0.20 & Config \\
+\hline
+\end{tabular}
+\end{table}
