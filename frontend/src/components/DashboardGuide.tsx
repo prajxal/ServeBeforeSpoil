@@ -17,9 +17,9 @@ export function DashboardGuide() {
             <strong>Operational KPIs vs. best baseline:</strong> Replace 100%-by-construction
             metrics with honest rates (Perishables Saved %, Spoiled Count, Orders Served %, Mean
             Volunteer km, Slot Utilisation, and Mean Freshness) plus live deltas against the best
-            slot-feasible baseline (e.g., <code>edf</code> or <code>nearest_greedy</code>). At
-            default weights, <code>edf</code> can save more perishables at higher route distance,
-            while raising the Urgency slider shifts the trade-off toward fewer spoiled orders.
+            slot-feasible baseline (e.g., <code>priority_greedy</code>, <code>edf_basic</code>, or{" "}
+            <code>nearest_greedy</code>). Tuned defaults (45% urgency) prioritize near-zero spoilage,
+            while adjusting the Urgency slider explores the spoilage vs. route-distance trade-off.
           </li>
           <li>
             <strong>Map, Dispatch Timeline &amp; Explanation panel:</strong> Inspect served vs.

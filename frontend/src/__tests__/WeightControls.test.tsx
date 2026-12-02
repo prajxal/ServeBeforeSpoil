@@ -21,9 +21,9 @@ describe("WeightControls", () => {
     fireEvent.pointerUp(urgencySlider);
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(onCommit).toHaveBeenCalledWith({
-      distance: 0.35,
-      freshness: 0.25,
-      capacity: 0.2,
+      distance: 0.24,
+      freshness: 0.17,
+      capacity: 0.14,
       urgency: 0.5,
     });
   });

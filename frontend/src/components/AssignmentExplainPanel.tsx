@@ -32,7 +32,9 @@ function formatCounterfactualCost(alt: AlternativeExplanation): string {
     return "Counterfactual skipped";
   }
   const cf = alt.counterfactual;
-  const parts: string[] = [`${cf.delta_total_score.toFixed(3)} score`];
+  const parts: string[] = [
+    `would reduce total score by ${Math.abs(cf.delta_total_score).toFixed(3)}`,
+  ];
   if (cf.delta_perishables_spoiled > 0) {
     parts.push(`+${cf.delta_perishables_spoiled} perishable spoiled`);
   } else if (cf.delta_perishables_spoiled < 0) {
@@ -257,7 +259,7 @@ export function AssignmentExplainPanel({
                           {explanation.chosen.total_score.toFixed(3)}
                         </td>
                         <td className="px-2 py-2 text-[11px] text-emerald-800">
-                          Actual global optimum (0.000 cost)
+                          Actual global optimum (0.000 score reduction)
                         </td>
                       </tr>
                       {explanation.alternatives.map((alt) => (

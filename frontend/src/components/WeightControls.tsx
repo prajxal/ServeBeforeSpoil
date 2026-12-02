@@ -2,10 +2,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { WeightsDict } from "../types";
 
 export const DEFAULT_WEIGHTS: WeightsDict = {
-  distance: 0.35,
-  freshness: 0.25,
-  capacity: 0.20,
-  urgency: 0.20,
+  distance: 0.2406,
+  freshness: 0.1719,
+  capacity: 0.1375,
+  urgency: 0.45,
 };
 
 interface SliderMeta {
@@ -118,11 +118,12 @@ export function WeightControls({
     onCommitWeights(DEFAULT_WEIGHTS);
   }
 
+  const defaultDraft = toPercentInts(DEFAULT_WEIGHTS);
   const isDefault =
-    draft.distance === 35 &&
-    draft.freshness === 25 &&
-    draft.capacity === 20 &&
-    draft.urgency === 20;
+    draft.distance === defaultDraft.distance &&
+    draft.freshness === defaultDraft.freshness &&
+    draft.capacity === defaultDraft.capacity &&
+    draft.urgency === defaultDraft.urgency;
 
   return (
     <section

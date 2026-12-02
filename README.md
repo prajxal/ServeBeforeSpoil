@@ -1,6 +1,6 @@
 # ServeBeforeSpoil
 
-ServeBeforeSpoil is an exact, time-aware perishable food rescue dispatch and evaluation platform built on the Pittsburgh **FoodGo Test Dataset** (`500` orders, `50` volunteer couriers). It replaces greedy round-by-round matching with a single global `linear_sum_assignment` formulation over discrete `(volunteer, slot)` pairs, quantifies real counterfactual opportunity costs for every match, and benchmarks against five slot-feasible dispatch baselines.
+ServeBeforeSpoil is an exact, time-aware perishable food rescue dispatch and evaluation platform built on the Pittsburgh **FoodGo Test Dataset** (`500` orders, `50` volunteer couriers). It replaces greedy round-by-round matching with a single global `linear_sum_assignment` formulation over discrete `(volunteer, slot)` pairs, quantifies real counterfactual opportunity costs for every match, and benchmarks against six slot-feasible dispatch baselines plus lexicographic and feasibility upper-bound references.
 
 ---
 
@@ -67,11 +67,11 @@ make dev-frontend  # http://127.0.0.1:5173
 | `/assignments` | `POST` | Run exact slot assignment (`{weights?, scenario?}`), cached in a 32-run LRU by `run_id` |
 | `/assignments/{order_id}/explain` | `GET` | Three-layer `OrderExplanation` (blockers, counterfactual opportunity cost, contributions, or `displaced_by`) |
 | `/metrics` | `GET` | Non-vacuous KPIs + deltas vs. best baseline on the run (`?run_id=...`) |
-| `/evaluation/baselines` | `GET` | Cached 30-seed mean and 95% Student's *t* CIs across all 6 policies |
+| `/evaluation/baselines` | `GET` | Cached 30-seed mean and 95% Student's *t* CIs across all 7 policies |
 | `/evaluation/sweep` | `GET` | Cached urgency-weight trade-off sweep (`0.0` to `1.0`) |
 | `/evaluation/supply` | `GET` | Cached slot-duration sensitivity (`15, 20, 30, 45, 60` min) |
 | `/evaluation/ablation` | `GET` | Cached single-component zero-weight ablation results |
-| `/evaluation/live` | `GET` | Live single-scenario comparison across all 6 policies for a `run_id` |
+| `/evaluation/live` | `GET` | Live single-scenario comparison across all 7 policies for a `run_id` |
 
 ---
 
@@ -90,14 +90,14 @@ make dev-frontend  # http://127.0.0.1:5173
 
 ## Results Summary
 
-Across **30 simulated scenario seeds** (`42..71`, `slot_minutes=30`, `use_end_location=True`):
+Weights were tuned on disjoint `TUNING_SEEDS = 100..129` (`urgency=0.45`: `distance=0.2406`, `freshness=0.1719`, `capacity=0.1375`, `urgency=0.45`) and evaluated on held-out `TEST_SEEDS = 42..71` (`slot_minutes=30`, `use_end_location=True`):
 
-- **`slot_lsa` (proposed)** saves **`79.81 +/- 0.99%`** of perishables (`17.97 +/- 0.89` spoiled), achieves **`0.950 +/- 0.003`** mean freshness, and routes volunteers **`70.45 +/- 0.51 km`** (`99.1%` slot utilisation, `65.80%` overall orders served, `~35 ms` solve time).
-- **Strong practical baseline (`edf`)** saves **`89.29 +/- 1.18%`** of perishables (`9.53 +/- 1.05` spoiled), outperforming default-weight `slot_lsa` on perishables saved (`p = 1.86e-09`, paired Wilcoxon), at the cost of **`42.5%` longer routes** (`100.40 +/- 0.86 km/volunteer`, `+29.96 km` vs. `slot_lsa`).
-- **Urgency trade-off (`seed=42`)**: Increasing `urgency` weight from `0.2` to `0.3` cuts `slot_lsa` spoilage from `18` (`79.78%` saved) to `6` (`93.26%` saved) for `+1.85 km/volunteer` (`71.28 -> 73.13 km`); `urgency >= 0.5` saves `100%` (`0` spoiled) at `74.04 km/volunteer`.
-- **Legacy baseline (`rounds_hungarian`)**: `67.68 +/- 1.24%` perishables saved and `74.17 +/- 0.56 km/volunteer` (strictly dominated by `slot_lsa`).
+- **`slot_lsa` (tuned)** saves **`99.55 +/- 0.26%`** of perishables (`99.55%` of the bipartite feasibility upper bound; `0.40 +/- 0.23` spoiled) at **`72.76 +/- 0.52 km/volunteer`** (`~34 ms` solve time), compared with `slot_lsa_untuned` (`0.35/0.25/0.20/0.20`: `79.81 +/- 0.99%` saved, `70.45 +/- 0.51 km/vol`).
+- **Tuned `slot_lsa` vs. `priority_greedy`**: **`priority_greedy` dominates tuned `slot_lsa` on the 2-D `(spoiled, km)` objective**, saving **`100.00 +/- 0.00%`** (`0.00` spoiled; `priority_greedy` wins on `10/30` seeds, `20` ties, `0` losses for `slot_lsa`) at **`67.86 +/- 0.60 km/vol`** (`priority_greedy` wins `30/30` seeds; `+4.90 +/- 0.26 km/vol`), because `slot_lsa` allocates `30.94%` weight to freshness and capacity fit for non-perishables whereas `priority_greedy` uses pure distance greedy after perishables.
+- **Tuned `slot_lsa` vs. `edf_basic` & `rounds_hungarian`**: Tuned `slot_lsa` beats `edf_basic` (`89.29 +/- 1.18%` saved, `100.40 +/- 0.86 km/vol`) on `30/30` seeds on both spoilage and distance, and beats `rounds_hungarian` (`98.39 +/- 0.50%` saved, `76.35 +/- 0.45 km/vol`) on `19/30` seeds on spoilage (`11` ties) and `30/30` seeds on distance.
+- Note that `served_pct` (`65.80%`), `slot_utilisation` (`0.991`), and `load_gini` (`0.0743`) are invariant across policies by construction due to supply saturation after `09:30`.
 
-Full tables, 95% CIs, Wilcoxon tests, ablation, supply/shelf-life sensitivity, synthetic scalability, and 300-dpi figures are auto-generated in [docs/results/RESULTS.md](docs/results/RESULTS.md) via `make results`.
+Full tuning tables, test-seed CIs, win counts, supply/shelf-life sensitivity, idle-slot breakdown, and 300-dpi figures are auto-generated in [docs/results/RESULTS.md](docs/results/RESULTS.md) via `make results` (clean git tree enforced).
 
 ---
 

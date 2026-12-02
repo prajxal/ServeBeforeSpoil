@@ -106,11 +106,11 @@ Each assigned order has 3 rows (`point_order` `1 -> 2 -> 3`) so Tableau Path she
 
 ---
 
-## 5. `baseline_comparison.csv` (60 rows — 6 methods × 10 KPIs)
+## 5. `baseline_comparison.csv` (70 rows — 7 policies × 10 KPIs)
 
 | Column | Type | Provenance | Meaning |
 | --- | --- | --- | --- |
-| `method` | string | Model / Derived | Policy name (`slot_lsa`, `edf`, `rounds_hungarian`, `nearest_greedy`, `fifo`, `random`). |
+| `method` | string | Model / Derived | Policy name (`slot_lsa`, `priority_greedy`, `edf_basic`, `rounds_hungarian`, `nearest_greedy`, `fifo`, `random`). |
 | `kpi` | string | Model / Derived | Metric identifier (`served_pct`, `perishable_served_pct`, `perishable_spoiled_count`, `mean_freshness_at_pickup`, `mean_wait_min_perishable`, `mean_wait_min_non_perishable`, `mean_volunteer_km`, `total_km`, `slot_utilisation`, `load_gini`). |
 | `mean` | float | Model / Derived | Mean across 30 simulated scenario seeds (`42–71`). |
 | `std` | float | Model / Derived | Sample standard deviation across seeds. |
@@ -141,7 +141,7 @@ Each assigned order has 3 rows (`point_order` `1 -> 2 -> 3`) so Tableau Path she
 
 ---
 
-## 7. `supply_sweep.csv` (30 rows — 5 slot lengths × 6 methods)
+## 7. `supply_sweep.csv` (35 rows — 5 slot lengths × 7 policies)
 
 | Column | Type | Provenance | Meaning |
 | --- | --- | --- | --- |

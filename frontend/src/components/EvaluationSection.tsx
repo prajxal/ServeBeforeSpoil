@@ -26,8 +26,9 @@ interface EvaluationSectionProps {
 }
 
 const POLICY_META: Record<string, { label: string; color: string }> = {
-  slot_lsa: { label: "slot_lsa (Exact)", color: "#0072B2" },
-  edf: { label: "edf", color: "#D55E00" },
+  slot_lsa: { label: "slot_lsa (Tuned Exact)", color: "#0072B2" },
+  priority_greedy: { label: "priority_greedy", color: "#56B4E9" },
+  edf_basic: { label: "edf_basic", color: "#D55E00" },
   rounds_hungarian: { label: "rounds_hungarian", color: "#CC79A7" },
   nearest_greedy: { label: "nearest_greedy", color: "#009E73" },
   fifo: { label: "fifo", color: "#E69F00" },
