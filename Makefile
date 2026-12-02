@@ -8,6 +8,7 @@ setup:
 data:
 	cd backend && .venv/bin/python data/raw/fetch_data.py --verify-only
 	cd backend && .venv/bin/python -m app.engine.cleaning
+	cd backend && .venv/bin/python -m app.engine.evaluation --out data/clean/evaluation.json
 
 dev-backend:
 	cd backend && .venv/bin/uvicorn app.main:app --reload

@@ -9,7 +9,7 @@ COPY app ./app
 COPY data/raw ./data/raw
 COPY pytest.ini .
 
-RUN python -m app.engine.cleaning
+RUN python -m app.engine.cleaning && python -m app.engine.evaluation --out data/clean/evaluation.json
 
 EXPOSE 8000
 

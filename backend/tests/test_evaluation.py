@@ -1,0 +1,258 @@
+"""Unit and schema tests for evaluation KPIs, baselines, reproducibility, and JSON report."""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from app.engine.assignment import SlotAssignmentRecord, SlotAssignmentResult, UnassignedOrderRecord
+from app.engine.cleaning import CLEAN_DATA_DIR, compute_urgency_score, load_clean_data
+from app.engine.evaluation import (
+    ALL_POLICIES,
+    KPI_KEYS,
+    compute_evaluation_kpis,
+    compute_gini,
+    run_baseline_experiment,
+    run_baseline_policy,
+)
+from app.engine.scenario import ScenarioConfig, build_scenario, build_slot_grid, is_feasible
+
+
+def _tiny_dataset() -> tuple[pd.DataFrame, pd.DataFrame, ScenarioConfig]:
+    cfg = ScenarioConfig(
+        mode="dataset_as_is",
+        day_start=dt.time(9, 0),
+        day_end=dt.time(11, 0),
+        slot_minutes=30,
+        use_end_location=True,
+    )
+    vols = pd.DataFrame(
+        [
+            {
+                "volunteer_id": 1,
+                "capacity": 4,
+                "start_lat": 40.4400,
+                "start_lon": -79.9900,
+                "end_lat": 40.4400,
+                "end_lon": -79.9900,
+                "availability": [(dt.time(9, 0), dt.time(10, 0))],  # 2 slots
+            },
+            {
+                "volunteer_id": 2,
+                "capacity": 4,
+                "start_lat": 40.4500,
+                "start_lon": -79.9800,
+                "end_lat": 40.4500,
+                "end_lon": -79.9800,
+                "availability": [(dt.time(9, 0), dt.time(10, 0))],  # 2 slots
+            },
+        ]
+    )
+    orders = pd.DataFrame(
+        [
+            {
+                "request_id": 1,
+                "quantity": 2,
+                "perishable": True,
+                "pickup_lat": 40.4400,
+                "pickup_lon": -79.9900,
+                "pickup_earliest": dt.time(9, 0),
+                "pickup_latest": dt.time(10, 0),
+                "dropoff_lat": 40.4400,
+                "dropoff_lon": -79.9900,
+                "dropoff_earliest": dt.time(9, 0),
+                "dropoff_latest": dt.time(10, 0),
+                "urgency_score": compute_urgency_score(True, dt.time(9, 0), dt.time(10, 0)),
+            },
+            {
+                "request_id": 2,
+                "quantity": 2,
+                "perishable": True,
+                "pickup_lat": 40.4500,
+                "pickup_lon": -79.9800,
+                "pickup_earliest": dt.time(9, 0),
+                "pickup_latest": dt.time(9, 30),
+                "dropoff_lat": 40.4500,
+                "dropoff_lon": -79.9800,
+                "dropoff_earliest": dt.time(9, 0),
+                "dropoff_latest": dt.time(9, 30),
+                "urgency_score": compute_urgency_score(True, dt.time(9, 0), dt.time(9, 30)),
+            },
+            {
+                "request_id": 3,
+                "quantity": 2,
+                "perishable": False,
+                "pickup_lat": 40.4450,
+                "pickup_lon": -79.9850,
+                "pickup_earliest": dt.time(9, 0),
+                "pickup_latest": dt.time(11, 0),
+                "dropoff_lat": 40.4450,
+                "dropoff_lon": -79.9850,
+                "dropoff_earliest": dt.time(9, 0),
+                "dropoff_latest": dt.time(11, 0),
+                "urgency_score": 0.0,
+            },
+        ]
+    )
+    scen_orders, scen_vols = build_scenario(orders, vols, cfg)
+    return scen_orders, scen_vols, cfg
+
+
+class TestEvaluationKPIs:
+    def test_kpi_definitions_on_hand_built_tiny_case(self) -> None:
+        scen_orders, scen_vols, cfg = _tiny_dataset()
+        # Hand-construct a deterministic result:
+        # - Order 1 (perishable) served by Vol 1 at slot 1 (09:30 -> wait 30m, freshness 0.5, km 2.0)
+        # - Order 2 (perishable) unserved -> spoiled count = 1
+        # - Order 3 (non-perishable) served by Vol 1 at slot 0 (09:00 -> wait 0m, km 4.0)
+        # Volunteer 1 serves 2 orders, Volunteer 2 serves 0 orders -> loads [2, 0] -> Gini = 0.5
+        # Available slots = 4 (2 per volunteer), used slots = 2 -> slot_utilisation = 0.5
+        result = SlotAssignmentResult(
+            assignments=[
+                SlotAssignmentRecord(
+                    volunteer_id=1,
+                    request_id=3,
+                    slot_start=dt.time(9, 0),
+                    slot_end=dt.time(9, 30),
+                    slot_index=0,
+                    wave=1,
+                    total_score=0.7,
+                    distance_score=0.8,
+                    freshness_score=1.0,
+                    capacity_score=0.5,
+                    urgency_score=0.0,
+                    distance_km=4.0,
+                    minutes_to_deadline=120,
+                    runner_ups=[],
+                ),
+                SlotAssignmentRecord(
+                    volunteer_id=1,
+                    request_id=1,
+                    slot_start=dt.time(9, 30),
+                    slot_end=dt.time(10, 0),
+                    slot_index=1,
+                    wave=2,
+                    total_score=0.6,
+                    distance_score=0.9,
+                    freshness_score=0.5,
+                    capacity_score=0.5,
+                    urgency_score=0.5,
+                    distance_km=2.0,
+                    minutes_to_deadline=30,
+                    runner_ups=[],
+                ),
+            ],
+            unassigned=[UnassignedOrderRecord(request_id=2, reason="outcompeted")],
+            weights={"distance": 0.35, "freshness": 0.25, "capacity": 0.20, "urgency": 0.20},
+            scenario_config=cfg,
+            total_slots=4,
+            feasible_edges=6,
+            solve_time_ms=1.0,
+        )
+
+        kpis = compute_evaluation_kpis(result, scen_orders, scen_vols, cfg=cfg)
+        assert kpis.served_pct == pytest.approx(66.67, abs=0.01)
+        assert kpis.perishable_served_pct == pytest.approx(50.0)
+        assert kpis.perishable_spoiled_count == 1
+        assert kpis.mean_freshness_at_pickup == pytest.approx(0.5)
+        assert kpis.mean_wait_min_perishable == pytest.approx(30.0)
+        assert kpis.mean_wait_min_non_perishable == pytest.approx(0.0)
+        assert kpis.total_km == pytest.approx(6.0)
+        assert kpis.mean_volunteer_km == pytest.approx(3.0)
+        assert kpis.slot_utilisation == pytest.approx(0.5)
+        assert kpis.load_gini == pytest.approx(0.5)
+        assert compute_gini([3, 3, 3]) == pytest.approx(0.0)
+
+
+class TestBaselinesAndEvaluationSchema:
+    def test_all_baselines_respect_hard_feasibility_on_foodgo(self) -> None:
+        orders_df, vols_df = load_clean_data()
+        cfg = ScenarioConfig(mode="simulated", seed=42)
+        scen_orders, scen_vols = build_scenario(orders_df, vols_df, cfg)
+
+        vol_map = {int(r.volunteer_id): r for r in scen_vols.itertuples(index=False)}
+        order_map = {int(r.request_id): r for r in scen_orders.itertuples(index=False)}
+        slots = build_slot_grid(cfg.day_start, cfg.day_end, cfg.slot_minutes)
+
+        for policy in ALL_POLICIES:
+            res = run_baseline_policy(policy, scen_vols, scen_orders, cfg=cfg, random_seed=42)
+            assert len(res.assignments) + len(res.unassigned) == 500
+            seen_orders: set[int] = set()
+            seen_vol_slots: set[tuple[int, int]] = set()
+
+            for a in res.assignments:
+                assert a.request_id not in seen_orders
+                seen_orders.add(a.request_id)
+                vs_key = (a.volunteer_id, a.slot_index)
+                assert vs_key not in seen_vol_slots
+                seen_vol_slots.add(vs_key)
+                assert a.slot_start == slots[a.slot_index][0]
+
+                vol = vol_map[a.volunteer_id]
+                order = order_map[a.request_id]
+                assert is_feasible(
+                    vol.availability,
+                    int(vol.capacity),
+                    (a.slot_start, a.slot_end),
+                    order.ready_time,
+                    order.spoil_deadline,
+                    int(order.quantity),
+                )
+
+    def test_random_and_multi_seed_reproducibility(self) -> None:
+        orders_df, vols_df = load_clean_data()
+        cfg = ScenarioConfig(mode="simulated", seed=42)
+        scen_orders, scen_vols = build_scenario(orders_df, vols_df, cfg)
+
+        r1 = run_baseline_policy("random", scen_vols, scen_orders, cfg=cfg, random_seed=777)
+        r2 = run_baseline_policy("random", scen_vols, scen_orders, cfg=cfg, random_seed=777)
+        assert [(a.volunteer_id, a.request_id, a.slot_index) for a in r1.assignments] == [
+            (a.volunteer_id, a.request_id, a.slot_index) for a in r2.assignments
+        ]
+
+        exp1 = run_baseline_experiment(orders_df, vols_df, seeds=[42, 43])
+        exp2 = run_baseline_experiment(orders_df, vols_df, seeds=[42, 43])
+        assert exp1 == exp2
+
+    def test_cached_evaluation_json_schema(self) -> None:
+        eval_path: Path = CLEAN_DATA_DIR / "evaluation.json"
+        assert eval_path.exists(), "Run `python -m app.engine.evaluation` to generate evaluation.json"
+        data = json.loads(eval_path.read_text(encoding="utf-8"))
+
+        assert data["simulated"] is True
+        assert set(data.keys()) >= {"baselines", "sweep", "supply", "ablation"}
+
+        # Baselines section: 30 seeds, all 6 methods, all KPIs with valid 95% CIs
+        baselines = data["baselines"]
+        assert baselines["num_seeds"] == 30
+        assert len(baselines["seeds"]) == 30
+        assert set(baselines["methods"].keys()) == set(ALL_POLICIES)
+        for method_stats in baselines["methods"].values():
+            assert set(method_stats.keys()) == set(KPI_KEYS)
+            for stat in method_stats.values():
+                assert stat["ci_low"] <= stat["mean"] <= stat["ci_high"]
+                assert stat["ci_half_width"] >= 0.0
+
+        # Sweep section: 0.0 to 1.0 step 0.1
+        sweep_pts = data["sweep"]["points"]
+        assert [p["urgency_weight"] for p in sweep_pts] == [round(i * 0.1, 1) for i in range(11)]
+
+        # Supply section: {15, 20, 30, 45, 60}
+        supply_rows = data["supply"]["results"]
+        assert [r["slot_minutes"] for r in supply_rows] == [15, 20, 30, 45, 60]
+        for row in supply_rows:
+            assert set(row["methods"].keys()) == set(ALL_POLICIES)
+
+        # Ablation section: 5 variants
+        ablation_vars = data["ablation"]["variants"]
+        assert [v["variant"] for v in ablation_vars] == [
+            "full_default",
+            "no_distance",
+            "no_freshness",
+            "no_capacity",
+            "no_urgency",
+        ]
