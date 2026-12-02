@@ -864,7 +864,7 @@ def _plot_figures(
     for pt in pareto_curve:
         if pt["urgency_weight"] in (0.0, 0.3, 1.0):
             ax.scatter([pt["km"]["mean"]], [pt["spoiled"]["mean"]], color="#64748b", s=24, zorder=3)
-            xy_off = (6, -12) if pt["urgency_weight"] == 0.0 else (6, 4)
+            xy_off = (6, -12) if pt["urgency_weight"] == 0.0 else ((-34, -2) if pt["urgency_weight"] == 0.3 else (6, 4))
             ax.annotate(
                 f"w_u={pt['urgency_weight']:.1f}",
                 (pt["km"]["mean"], pt["spoiled"]["mean"]),
