@@ -879,11 +879,11 @@ def _plot_figures(
         "slot_lsa_untuned": (8, 4),
         "priority_greedy": (-62, 18),
         "edf_basic": (8, 5),
-        "rounds_hungarian": (14, 12),
+        "rounds_hungarian": (28, 10),
         "nearest_greedy": (8, 4),
         "fifo": (-28, -12),
         "random": (-36, 6),
-        "lexi_reference": (14, 24),
+        "lexi_reference": (-12, 38),
     }
     arrow_methods = {"priority_greedy", "slot_lsa", "lexi_reference", "rounds_hungarian"}
     for m in POLICY_METHODS_FOR_PLOT:
