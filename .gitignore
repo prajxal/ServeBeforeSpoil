@@ -11,6 +11,8 @@ __pycache__/
 node_modules/
 dist/
 .vite/
+frontend/test-results/
+frontend/playwright-report/
 
 # Raw and clean data contents (keep folders via .gitkeep, vendored FoodGo CSVs, checksums, and fetch script)
 backend/data/raw/*

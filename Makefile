@@ -18,7 +18,7 @@ dev-frontend:
 
 test:
 	cd backend && .venv/bin/pytest
-	cd frontend && npm run build
+	cd frontend && npm test && npm run build
 
 up:
 	docker compose up --build

@@ -48,6 +48,10 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Run frontend unit tests
+        working-directory: frontend
+        run: npm test
+
       - name: Type-check and build frontend
         working-directory: frontend
         run: npm run build
@@ -56,6 +60,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Playwright for smoke test
+        working-directory: frontend
+        run: npm ci && npx playwright install chromium
 
       - name: Build and start services
         run: docker compose up -d --build
@@ -91,6 +105,10 @@ jobs:
               assert proxied["total"] == 500
           print("Docker compose smoke check passed.")
           EOF
+
+      - name: Run Playwright e2e smoke test against docker compose
+        working-directory: frontend
+        run: PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test --browser=chromium
 
       - name: Tear down services
         if: always()
