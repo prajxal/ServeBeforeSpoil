@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   fetchAssignmentExplanation,
   fetchDashboardData,
+  fetchEvaluationSuite,
   recomputeAssignments,
   type DashboardData,
 } from "./api";
@@ -9,9 +10,15 @@ import { AnalyticsCharts } from "./components/AnalyticsCharts";
 import { AssignmentExplainPanel } from "./components/AssignmentExplainPanel";
 import { DashboardGuide } from "./components/DashboardGuide";
 import { DispatchMap } from "./components/DispatchMap";
+import { DispatchTimeline } from "./components/DispatchTimeline";
+import { EvaluationSection } from "./components/EvaluationSection";
 import { KpiCards } from "./components/KpiCards";
 import { WeightControls } from "./components/WeightControls";
-import type { AssignmentExplanationResponse, WeightsDict } from "./types";
+import type {
+  AssignmentExplanationResponse,
+  EvaluationSuiteData,
+  WeightsDict,
+} from "./types";
 
 function DashboardSkeleton() {
   return (
@@ -23,8 +30,8 @@ function DashboardSkeleton() {
         Loading orders, volunteer shifts, and slot-based dispatch assignments…
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {Array.from({ length: 4 }, (_, idx) => (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }, (_, idx) => (
           <div
             key={idx}
             className="h-24 animate-pulse rounded-lg border border-slate-200 bg-white p-4"
@@ -51,6 +58,10 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [evaluation, setEvaluation] = useState<EvaluationSuiteData | null>(null);
+  const [evalLoading, setEvalLoading] = useState(true);
+  const [evalError, setEvalError] = useState<string | null>(null);
+
   const [updatingWeights, setUpdatingWeights] = useState(false);
   const [recomputeError, setRecomputeError] = useState<string | null>(null);
   const [reshuffledCount, setReshuffledCount] = useState<number | null>(null);
@@ -63,6 +74,9 @@ export function App() {
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
+    setEvalLoading(true);
+    setEvalError(null);
+
     try {
       const res = await fetchDashboardData();
       setData(res);
@@ -73,6 +87,17 @@ export function App() {
       );
     } finally {
       setLoading(false);
+    }
+
+    try {
+      const evalRes = await fetchEvaluationSuite();
+      setEvaluation(evalRes);
+    } catch (err: unknown) {
+      setEvalError(
+        err instanceof Error ? err.message : "Failed to load evaluation suite."
+      );
+    } finally {
+      setEvalLoading(false);
     }
   }, []);
 
@@ -323,6 +348,22 @@ export function App() {
                 />
               )}
             </div>
+
+            <DispatchTimeline
+              volunteers={data.volunteers}
+              orders={data.orders}
+              assignments={data.assignments.assignments}
+              scenario={data.assignments.scenario}
+              selectedOrderId={selectedOrderId}
+              onSelectOrder={setSelectedOrderId}
+            />
+
+            <EvaluationSection
+              evaluation={evaluation}
+              loading={evalLoading}
+              error={evalError}
+              metrics={data.metrics}
+            />
 
             <AnalyticsCharts
               orders={data.orders}

@@ -6,32 +6,31 @@ export function DashboardGuide() {
       </summary>
       <div className="mt-3 space-y-2 border-t border-slate-200 pt-3 text-sm leading-relaxed text-slate-700">
         <p>
-          This dashboard solves an exact one-shot slot-based assignment across{" "}
-          <strong>500 food rescue orders</strong> and <strong>50 volunteer couriers</strong> over{" "}
-          30-minute dispatch slots so perishable food is matched within simulated ready and spoilage
-          windows.
+          This dashboard evaluates an exact one-shot slot-based assignment (<code>slot_lsa</code>)
+          across <strong>500 food rescue orders</strong> and <strong>50 volunteer couriers</strong>{" "}
+          over discrete 30-minute slots. Because the original FoodGo CSVs assign every order an
+          identical 09:00–17:00 window, the default scenario uses <strong>simulated</strong> ready
+          times and perishable shelf lives (seed 42).
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <strong>Top KPI cards:</strong> Summarize orders served vs. unserved across discrete
-            slots, average route distance score, perishable coverage before spoilage, and volunteer
-            utilization.
+            <strong>Operational KPIs vs. best baseline:</strong> Replace 100%-by-construction
+            metrics with honest rates (Perishables Saved %, Spoiled Count, Orders Served %, Mean
+            Volunteer km, Slot Utilisation, and Mean Freshness) plus live deltas against the best
+            slot-feasible baseline (e.g., <code>edf</code> or <code>nearest_greedy</code>). At
+            default weights, <code>edf</code> can save more perishables at higher route distance,
+            while raising the Urgency slider shifts the trade-off toward fewer spoiled orders.
           </li>
           <li>
-            <strong>Map &amp; explanation panel:</strong> Green dots are volunteer starting points,
-            amber/blue dots are served perishable/standard orders, dashed red circles are unassigned
-            orders, and lines connect matched pairs. Click any order dot, unassigned row, or line to
-            inspect slot timing, scores, runner-ups, or unserved reasons.
+            <strong>Map, Dispatch Timeline &amp; Explanation panel:</strong> Inspect served vs.
+            unassigned orders on the map or in the volunteer shift timeline (<code>P</code> =
+            perishable, <code>S</code> = standard, with deadline ticks). Click any cell, marker, or
+            unassigned order to view component scores, runner-ups, or unserved reasons.
           </li>
           <li>
-            <strong>What-if priority sliders:</strong> Drag any of the four sliders (Distance
-            Proximity, Freshness, Capacity Fit, Spoilage Urgency) and release to recompute the exact
-            global slot assignment live.
-          </li>
-          <li>
-            <strong>Bottom charts:</strong> Show the distribution of match quality scores (0 to 1),
-            the mix of perishable vs. non-perishable orders, and each volunteer&apos;s assigned
-            order load alongside their vehicle capacity.
+            <strong>Evaluation section:</strong> Summarizes 30-seed baseline comparisons (95% t-CIs),
+            the urgency-weight trade-off curve with your current slider setting marked, and supply
+            sensitivity across 15–60 minute slots.
           </li>
         </ul>
       </div>

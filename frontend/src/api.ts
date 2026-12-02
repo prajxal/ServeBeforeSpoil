@@ -1,6 +1,10 @@
 import type {
   AssignmentExplanationResponse,
   AssignmentsResponse,
+  EvaluationBaselinesResponse,
+  EvaluationSuiteData,
+  EvaluationSupplyResponse,
+  EvaluationSweepResponse,
   MetricsResponse,
   OrderOut,
   PaginatedOrdersResponse,
@@ -70,4 +74,13 @@ export async function fetchAssignmentExplanation(
 ): Promise<AssignmentExplanationResponse> {
   const suffix = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
   return fetchJson<AssignmentExplanationResponse>(`/assignments/${orderId}/explain${suffix}`);
+}
+
+export async function fetchEvaluationSuite(): Promise<EvaluationSuiteData> {
+  const [baselines, sweep, supply] = await Promise.all([
+    fetchJson<EvaluationBaselinesResponse>("/evaluation/baselines"),
+    fetchJson<EvaluationSweepResponse>("/evaluation/sweep"),
+    fetchJson<EvaluationSupplyResponse>("/evaluation/supply"),
+  ]);
+  return { baselines, sweep, supply };
 }

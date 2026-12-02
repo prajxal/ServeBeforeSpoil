@@ -149,20 +149,88 @@ export interface AssignmentExplanationResponse {
   runner_ups: RunnerUpExplanation[];
 }
 
+export interface BestBaselineComparison {
+  policy: string;
+  value: number;
+  delta: number;
+  higher_is_better: boolean;
+}
+
 export interface MetricsResponse {
   run_id: string;
   scenario_id: string;
   simulated: boolean;
-  pct_orders_assigned: number;
-  avg_distance_score: number;
-  pct_perishable_within_pickup_window: number;
-  volunteer_utilization_rate: number;
-  avg_capacity_utilization_pct: number;
+  served_pct: number;
+  perishable_served_pct: number;
+  perishable_spoiled_count: number;
+  mean_freshness_at_pickup: number;
+  mean_wait_min_perishable: number;
+  mean_wait_min_non_perishable: number;
+  mean_volunteer_km: number;
+  total_km: number;
+  slot_utilisation: number;
+  load_gini: number;
   total_orders: number;
   total_volunteers: number;
   assigned_orders: number;
   unassigned_orders: number;
   total_slots: number;
+  used_slots: number;
+  available_slots: number;
   solve_time_ms: number;
   active_weights: WeightsDict;
+  best_baselines: Record<string, BestBaselineComparison>;
+}
+
+export interface StatWithCI {
+  mean: number;
+  std: number;
+  ci_half_width: number;
+  ci_low: number;
+  ci_high: number;
+}
+
+export interface EvaluationBaselinesResponse {
+  num_seeds: number;
+  seeds: number[];
+  simulated: boolean;
+  methods: Record<string, Record<string, StatWithCI>>;
+}
+
+export interface SweepPoint {
+  urgency_weight: number;
+  weights: WeightsDict;
+  perishable_spoiled_count: number;
+  perishable_served_pct: number;
+  served_pct: number;
+  mean_volunteer_km: number;
+  total_km: number;
+  mean_freshness_at_pickup: number;
+}
+
+export interface EvaluationSweepResponse {
+  scenario_id: string;
+  seed: number;
+  simulated: boolean;
+  points: SweepPoint[];
+}
+
+export interface SupplyPoint {
+  slot_minutes: number;
+  total_slots: number;
+  available_slots: number;
+  methods: Record<string, Record<string, number>>;
+}
+
+export interface EvaluationSupplyResponse {
+  seed: number;
+  simulated: boolean;
+  slot_lengths: number[];
+  results: SupplyPoint[];
+}
+
+export interface EvaluationSuiteData {
+  baselines: EvaluationBaselinesResponse;
+  sweep: EvaluationSweepResponse;
+  supply: EvaluationSupplyResponse;
 }
