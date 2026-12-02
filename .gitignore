@@ -12,10 +12,13 @@ node_modules/
 dist/
 .vite/
 
-# Raw and clean data contents (keep folders via .gitkeep and fetch script)
+# Raw and clean data contents (keep folders via .gitkeep, vendored FoodGo CSVs, checksums, and fetch script)
 backend/data/raw/*
 !backend/data/raw/.gitkeep
+!backend/data/raw/CHECKSUMS.txt
 !backend/data/raw/fetch_data.py
+!backend/data/raw/foodgo-orders.csv
+!backend/data/raw/foodgo-volunteers.csv
 backend/data/clean/*
 !backend/data/clean/.gitkeep
 

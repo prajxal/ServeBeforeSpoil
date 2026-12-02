@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import csv
+import hashlib
 import json
 import re
 import shutil
@@ -14,6 +16,63 @@ from pathlib import Path
 DOI_URL = "https://doi.org/10.5281/zenodo.3801643"
 ARCHIVE_NAME = "foodgo-test-data.zip"
 RAW_DIR = Path(__file__).resolve().parent
+CHECKSUMS_FILE = RAW_DIR / "CHECKSUMS.txt"
+
+
+def compute_sha256(path: Path) -> str:
+    """Return lowercase hex SHA-256 digest of a file."""
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_checksums(checksums_path: Path = CHECKSUMS_FILE) -> dict[str, str]:
+    """Parse `<sha256>  <filename>` entries from CHECKSUMS.txt."""
+    if not checksums_path.exists():
+        raise FileNotFoundError(f"Checksum manifest not found: {checksums_path}")
+
+    entries: dict[str, str] = {}
+    for line_no, raw_line in enumerate(
+        checksums_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(maxsplit=1)
+        if len(parts) != 2:
+            raise ValueError(f"Malformed checksum line {line_no} in {checksums_path}: {raw_line!r}")
+        expected_hash, filename = parts[0].lower(), parts[1].strip()
+        entries[filename] = expected_hash
+    return entries
+
+
+def verify_checksums(
+    raw_dir: Path = RAW_DIR, checksums_path: Path | None = None
+) -> dict[str, str]:
+    """Verify vendored or re-downloaded raw files match expected SHA-256 digests.
+
+    Raises FileNotFoundError if a listed file is missing or ValueError on mismatch,
+    preventing silent dataset drift across Zenodo re-downloads or local edits.
+    """
+    manifest = checksums_path if checksums_path is not None else raw_dir / "CHECKSUMS.txt"
+    expected = load_checksums(manifest)
+    if not expected:
+        raise ValueError(f"No checksum entries found in {manifest}")
+
+    verified: dict[str, str] = {}
+    for filename, expected_hash in expected.items():
+        target = raw_dir / filename
+        if not target.exists():
+            raise FileNotFoundError(f"Missing expected raw file: {target}")
+        actual_hash = compute_sha256(target)
+        if actual_hash != expected_hash:
+            raise ValueError(
+                f"SHA-256 mismatch for {filename}: expected {expected_hash}, got {actual_hash}"
+            )
+        verified[filename] = actual_hash
+    return verified
 
 
 def resolve_zenodo_file_url(doi_url: str, filename: str) -> str:
@@ -74,11 +133,25 @@ def print_csv_row_counts(root_dir: Path) -> None:
         print(f"{rel_path}: {row_count} rows")
 
 
-def main() -> None:
-    print(f"Resolving {DOI_URL} ...")
-    download_url = resolve_zenodo_file_url(DOI_URL, ARCHIVE_NAME)
-    print(f"Downloading {ARCHIVE_NAME} from {download_url} ...")
-    download_and_extract(download_url, RAW_DIR)
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Re-download FoodGo CSVs from Zenodo and verify SHA-256 checksums."
+    )
+    parser.add_argument(
+        "--verify-only",
+        action="store_true",
+        help="Verify vendored CSVs against CHECKSUMS.txt without downloading.",
+    )
+    args = parser.parse_args(argv)
+
+    if not args.verify_only:
+        print(f"Resolving {DOI_URL} ...")
+        download_url = resolve_zenodo_file_url(DOI_URL, ARCHIVE_NAME)
+        print(f"Downloading {ARCHIVE_NAME} from {download_url} ...")
+        download_and_extract(download_url, RAW_DIR)
+
+    verified = verify_checksums(RAW_DIR)
+    print(f"Verified SHA-256 checksums for {len(verified)} files.")
     print("Row counts:")
     print_csv_row_counts(RAW_DIR)
 
