@@ -162,7 +162,7 @@ def export_explainability_panel(
     explain: dict, order: dict, out_dir: Path
 ) -> list[Path]:
     chosen = explain["chosen"]
-    runner_ups = explain["runner_ups"]
+    alternatives = explain["alternatives"][:2]
 
     fig = plt.figure(figsize=(11.5, 6.2))
     fig.subplots_adjust(top=0.82)
@@ -170,7 +170,7 @@ def export_explainability_panel(
 
     fig.suptitle(
         f"Match Explanation: Order #{explain['request_id']}  |  "
-        f"Assigned to Volunteer V{chosen['volunteer_id']} (Slot {explain['slot_start'][:5]}, Wave {explain['wave']})\n"
+        f"Assigned to Volunteer V{chosen['volunteer_id']} (Slot {chosen['slot_start'][:5]}, Wave {chosen['wave']})\n"
         f"Quantity: {order['quantity']}  •  "
         f"{'Perishable' if order['perishable'] else 'Non-Perishable'}  •  "
         f"Route Distance: {chosen['distance_km']:.2f} km  •  "
@@ -204,14 +204,14 @@ def export_explainability_panel(
     ax_tbl.set_title("Side-by-Side Candidate Comparison", fontsize=10.5, fontweight="bold", pad=6)
 
     col_labels = ["Metric", f"Chosen (V{chosen['volunteer_id']})"] + [
-        f"#{ru['rank']} (V{ru['volunteer_id']})" for ru in runner_ups
+        f"#{alt['rank']} (V{alt['volunteer_id']})" for alt in alternatives
     ]
     rows = [
-        ["Total Score", f"{chosen['total_score']:.3f}"] + [f"{ru['total_score']:.3f}" for ru in runner_ups],
-        ["Proximity", f"{chosen['distance_score']:.3f}"] + [f"{ru['distance_score']:.3f}" for ru in runner_ups],
-        ["Freshness", f"{chosen['freshness_score']:.3f}"] + [f"{ru['freshness_score']:.3f}" for ru in runner_ups],
-        ["Capacity", f"{chosen['capacity_score']:.3f}"] + [f"{ru['capacity_score']:.3f}" for ru in runner_ups],
-        ["Urgency", f"{chosen['urgency_score']:.3f}"] + [f"{ru['urgency_score']:.3f}" for ru in runner_ups],
+        ["Total Score", f"{chosen['total_score']:.3f}"] + [f"{alt['total_score']:.3f}" for alt in alternatives],
+        ["Proximity", f"{chosen['distance_score']:.3f}"] + [f"{alt['distance_score']:.3f}" for alt in alternatives],
+        ["Freshness", f"{chosen['freshness_score']:.3f}"] + [f"{alt['freshness_score']:.3f}" for alt in alternatives],
+        ["Capacity", f"{chosen['capacity_score']:.3f}"] + [f"{alt['capacity_score']:.3f}" for alt in alternatives],
+        ["Urgency", f"{chosen['urgency_score']:.3f}"] + [f"{alt['urgency_score']:.3f}" for alt in alternatives],
     ]
     table = ax_tbl.table(cellText=rows, colLabels=col_labels, loc="center", cellLoc="center")
     table.auto_set_font_size(False)
@@ -226,18 +226,16 @@ def export_explainability_panel(
             cell.set_facecolor("#eff6ff")
             cell.set_text_props(weight="bold")
 
-    # Bottom-right: Natural-language runner-up explanations
+    # Bottom-right: Deterministic counterfactual summary
     ax_txt = fig.add_subplot(gs[1, 1])
     ax_txt.axis("off")
-    ax_txt.set_title("Why Not the Runner-Ups?", fontsize=10.5, fontweight="bold", loc="left", pad=6)
+    ax_txt.set_title("Counterfactual Opportunity Cost Summary", fontsize=10.5, fontweight="bold", loc="left", pad=6)
 
-    wrapped_blocks = [
-        textwrap.fill(f"• {ru['reason']}", width=66) for ru in runner_ups
-    ]
+    wrapped = textwrap.fill(explain["summary"], width=66)
     ax_txt.text(
         0.0,
         0.88,
-        "\n\n".join(wrapped_blocks),
+        wrapped,
         va="top",
         ha="left",
         fontsize=9.2,

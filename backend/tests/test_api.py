@@ -125,26 +125,64 @@ def test_post_assignments_invalid_weights_or_scenario_returns_422() -> None:
     assert bad_scenario.status_code == 422
 
 
-def test_explain_assignment_and_not_found() -> None:
+def test_explain_assignment_unassigned_caching_and_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     assign_data = client.post("/assignments").json()
     first_assigned_id = assign_data["assignments"][0]["request_id"]
+    first_unassigned_id = assign_data["unassigned"][0]["request_id"]
     run_id = assign_data["run_id"]
 
+    # 1. Assigned order explanation
     resp = client.get(f"/assignments/{first_assigned_id}/explain?run_id={run_id}")
     assert resp.status_code == 200
     data = resp.json()
     assert data["run_id"] == run_id
     assert data["request_id"] == first_assigned_id
-    assert data["wave"] == data["slot_index"] + 1
+    assert data["status"] == "assigned"
     assert data["chosen"]["volunteer_id"] >= 1
-    assert "freshness_score" in data["chosen"]
-    assert len(data["runner_ups"]) <= 2
-    for idx, runner_up in enumerate(data["runner_ups"]):
-        assert runner_up["rank"] == idx + 2
-        assert f"Volunteer V{runner_up['volunteer_id']} ranked" in runner_up["reason"]
+    assert {"distance", "freshness", "capacity", "urgency"} == set(
+        data["chosen"]["contributions"].keys()
+    )
+    assert len(data["alternatives"]) == 3
+    for idx, alt in enumerate(data["alternatives"]):
+        assert alt["rank"] == idx + 2
+        assert alt["feasible"] is True
+        assert alt["counterfactual"] is not None
+        assert alt["counterfactual"]["opportunity_cost_score"] >= 0.0
+    assert data["displaced_by"] == []
+    assert data["summary"]
 
-    missing = client.get("/assignments/999999/explain")
-    assert missing.status_code == 404
+    # 2. Cached lookup by (run_id, order_id) avoids re-solving
+    import app.main as main_mod
+
+    def _fail_if_called(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("Expected cached explanation to be returned without recomputing")
+
+    monkeypatch.setattr(main_mod, "build_order_explanation", _fail_if_called)
+    cached_resp = client.get(f"/assignments/{first_assigned_id}/explain?run_id={run_id}")
+    assert cached_resp.status_code == 200
+    assert cached_resp.json()["summary"] == data["summary"]
+    monkeypatch.undo()
+
+    # 3. Unassigned order explanation returns displaced_by slot-holders
+    unassigned_resp = client.get(f"/assignments/{first_unassigned_id}/explain?run_id={run_id}")
+    assert unassigned_resp.status_code == 200
+    u_data = unassigned_resp.json()
+    assert u_data["status"] == "unassigned"
+    assert u_data["reason_code"] in {"outcompeted", "no_feasible_slot"}
+    assert u_data["chosen"] is None
+    assert 1 <= len(u_data["displaced_by"]) <= 3
+    assert {"request_id", "perishable", "total_score"} <= set(u_data["displaced_by"][0].keys())
+
+    # 4. Missing order or missing run_id surfaces clean 404 JSON error
+    missing_order = client.get(f"/assignments/999999/explain?run_id={run_id}")
+    assert missing_order.status_code == 404
+    assert "detail" in missing_order.json()
+
+    missing_run = client.get(f"/assignments/{first_assigned_id}/explain?run_id=doesnotexist")
+    assert missing_run.status_code == 404
+    assert "detail" in missing_run.json()
 
 
 def test_metrics_endpoint_and_run_cache_lru_eviction() -> None:

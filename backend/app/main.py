@@ -26,24 +26,28 @@ from app.engine.evaluation import (
     compute_live_baseline_comparison,
     run_evaluation_suite,
 )
+from app.engine.explain import OrderExplanationData, build_order_explanation
 from app.engine.scenario import (
     ScenarioConfig,
     build_scenario,
 )
-from app.engine.scoring import normalize_weights
+from app.engine.scoring import SlotScoreMatrix, compute_slot_score_matrix, normalize_weights
 from app.schemas import (
-    AssignmentExplanationResponse,
+    AlternativeExplanationOut,
     AssignmentOut,
     AssignmentRequest,
     AssignmentsResponse,
     AvailabilityInterval,
     BestBaselineComparison,
-    ChosenVolunteerScore,
+    ChosenExplanationOut,
+    ComponentContributionsOut,
+    CounterfactualImpactOut,
+    DisplacingOrderOut,
     MetricsResponse,
+    OrderExplanation,
     OrderOut,
     PaginatedOrdersResponse,
     PaginatedVolunteersResponse,
-    RunnerUpExplanation,
     RunnerUpSummary,
     ScenarioConfigOut,
     UnassignedOrderOut,
@@ -229,50 +233,6 @@ def _ordinal(n: int) -> str:
         return f"{n}th"
     suffix = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
     return f"{n}{suffix}"
-
-
-def _build_runner_up_reason(
-    rank: int, chosen: SlotAssignmentRecord, runner_up: RunnerUpCandidate
-) -> str:
-    """Generate a concise natural-language explanation for why a runner-up was not chosen."""
-    slot_note = (
-        f" (best slot {runner_up.slot_start.strftime('%H:%M')})"
-        if runner_up.slot_start is not None
-        else ""
-    )
-    prefix = f"Volunteer V{runner_up.volunteer_id} ranked {_ordinal(rank)}{slot_note}"
-    if runner_up.score_delta < -1e-4:
-        return (
-            f"{prefix}: scored {-runner_up.score_delta:+.3f} higher for this order individually, "
-            "but global matching assigned them to another order where they added more overall value"
-        )
-
-    dimensions = [
-        ("distance_score", "shorter route distance", "longer route distance"),
-        ("freshness_score", "higher freshness (earlier slot)", "lower freshness (later slot)"),
-        ("capacity_score", "closer capacity match", "worse capacity match"),
-    ]
-    strengths: list[tuple[float, str]] = []
-    weaknesses: list[tuple[float, str]] = []
-
-    for attr, pos_label, neg_label in dimensions:
-        diff = getattr(runner_up, attr) - getattr(chosen, attr)
-        if diff > 1e-4:
-            strengths.append((diff, pos_label))
-        elif diff < -1e-4:
-            weaknesses.append((-diff, neg_label))
-
-    strengths.sort(reverse=True)
-    weaknesses.sort(reverse=True)
-
-    if strengths and weaknesses:
-        return (
-            f"{prefix}: {strengths[0][1]}, but {weaknesses[0][1]} "
-            f"({runner_up.score_delta:.3f} lower total score)"
-        )
-    if weaknesses:
-        return f"{prefix}: {weaknesses[0][1]} ({runner_up.score_delta:.3f} lower total score)"
-    return f"{prefix}: virtually tied on component scores (score gap {runner_up.score_delta:+.4f})"
 
 
 def _serialize_scenario(cfg: ScenarioConfig) -> ScenarioConfigOut:
@@ -465,14 +425,144 @@ def create_assignments(
     )
 
 
+class ExplainCache:
+    """Thread-safe bounded LRU cache keyed by (run_id, order_id) for counterfactual explanations."""
+
+    def __init__(self, maxsize: int = 512) -> None:
+        self._maxsize = maxsize
+        self._lock = threading.Lock()
+        self._entries: OrderedDict[tuple[str, int], OrderExplanationData] = OrderedDict()
+
+    def get(self, run_id: str, order_id: int) -> OrderExplanationData | None:
+        key = (run_id, order_id)
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is not None:
+                self._entries.move_to_end(key)
+            return entry
+
+    def put(self, data: OrderExplanationData) -> None:
+        key = (data.run_id, data.request_id)
+        with self._lock:
+            if key in self._entries:
+                self._entries.move_to_end(key)
+            self._entries[key] = data
+            while len(self._entries) > self._maxsize:
+                self._entries.popitem(last=False)
+
+
+def _get_explain_cache() -> ExplainCache:
+    cache = getattr(app.state, "explain_cache", None)
+    if cache is None:
+        cache = ExplainCache(maxsize=512)
+        app.state.explain_cache = cache
+    return cache
+
+
+def _get_slot_matrix_for_run(run: CachedRun) -> SlotScoreMatrix:
+    mat_cache: dict[str, SlotScoreMatrix] = getattr(app.state, "slot_matrix_cache", None)
+    if mat_cache is None:
+        mat_cache = {}
+        app.state.slot_matrix_cache = mat_cache
+    mat = mat_cache.get(run.run_id)
+    if mat is None:
+        mat = compute_slot_score_matrix(
+            run.volunteers_df,
+            run.orders_df,
+            cfg=run.scenario_config,
+            weights=run.result.weights,
+        )
+        if len(mat_cache) >= MAX_CACHED_RUNS:
+            mat_cache.pop(next(iter(mat_cache)))
+        mat_cache[run.run_id] = mat
+    return mat
+
+
+def _serialize_explanation(data: OrderExplanationData) -> OrderExplanation:
+    chosen_out = (
+        ChosenExplanationOut(
+            volunteer_id=data.chosen.volunteer_id,
+            slot_start=data.chosen.slot_start,
+            slot_index=data.chosen.slot_index,
+            wave=data.chosen.wave,
+            minutes_to_deadline=data.chosen.minutes_to_deadline,
+            distance_km=data.chosen.distance_km,
+            total_score=data.chosen.total_score,
+            distance_score=data.chosen.distance_score,
+            freshness_score=data.chosen.freshness_score,
+            capacity_score=data.chosen.capacity_score,
+            urgency_score=data.chosen.urgency_score,
+            contributions=ComponentContributionsOut(**data.chosen.contributions.to_dict()),
+        )
+        if data.chosen is not None
+        else None
+    )
+
+    alternatives_out = [
+        AlternativeExplanationOut(
+            rank=alt.rank,
+            volunteer_id=alt.volunteer_id,
+            slot_start=alt.slot_start,
+            slot_index=alt.slot_index,
+            feasible=alt.feasible,
+            hard_blockers=alt.hard_blockers,
+            total_score=alt.total_score,
+            distance_score=alt.distance_score,
+            freshness_score=alt.freshness_score,
+            capacity_score=alt.capacity_score,
+            urgency_score=alt.urgency_score,
+            contributions=ComponentContributionsOut(**alt.contributions.to_dict()),
+            counterfactual=(
+                CounterfactualImpactOut(
+                    opportunity_cost_score=alt.counterfactual.opportunity_cost_score,
+                    delta_total_score=alt.counterfactual.delta_total_score,
+                    delta_perishables_served=alt.counterfactual.delta_perishables_served,
+                    delta_perishables_spoiled=alt.counterfactual.delta_perishables_spoiled,
+                    delta_mean_km=alt.counterfactual.delta_mean_km,
+                )
+                if alt.counterfactual is not None
+                else None
+            ),
+        )
+        for alt in data.alternatives
+    ]
+
+    displaced_out = [
+        DisplacingOrderOut(
+            request_id=d.request_id,
+            volunteer_id=d.volunteer_id,
+            slot_start=d.slot_start,
+            slot_index=d.slot_index,
+            perishable=d.perishable,
+            total_score=d.total_score,
+            candidate_score_for_order=d.candidate_score_for_order,
+        )
+        for d in data.displaced_by
+    ]
+
+    return OrderExplanation(
+        run_id=data.run_id,
+        request_id=data.request_id,
+        status=data.status,
+        reason_code=data.reason_code,
+        chosen=chosen_out,
+        alternatives=alternatives_out,
+        displaced_by=displaced_out,
+        summary=data.summary,
+        compute_time_ms=data.compute_time_ms,
+    )
+
+
 @app.get(
     "/assignments/{order_id}/explain",
-    response_model=AssignmentExplanationResponse,
+    response_model=OrderExplanation,
     tags=["assignments"],
-    summary="Explain assignment and runner-up volunteers for an order",
+    summary="Explain assignment or unassigned outcome with counterfactual opportunity costs",
     description=(
-        "Returns the chosen volunteer's slot and component scores along with up to 2 "
-        "alternative feasible volunteers and natural-language explanations."
+        "Computes a three-layer explanation for an order in a cached run: (1) hard feasibility "
+        "blockers for top alternatives, (2) exact counterfactual opportunity cost from forcing up "
+        "to 3 feasible alternatives (cached by (run_id, order_id)), and (3) weighted component "
+        "contributions, or displacing slot-holders for unassigned orders."
     ),
 )
 def explain_assignment(
@@ -480,48 +570,32 @@ def explain_assignment(
     run_id: str | None = Query(
         None, description="Optional run_id from POST /assignments (defaults to latest run)."
     ),
-) -> AssignmentExplanationResponse:
+) -> OrderExplanation:
     run = _get_or_init_run(run_id)
-    match = next((a for a in run.result.assignments if a.request_id == order_id), None)
-    if match is None:
+    explain_cache = _get_explain_cache()
+    cached = explain_cache.get(run.run_id, order_id)
+    if cached is not None:
+        return _serialize_explanation(cached)
+
+    slot_matrix = _get_slot_matrix_for_run(run)
+    try:
+        explanation = build_order_explanation(
+            run_id=run.run_id,
+            order_id=order_id,
+            orders_df=run.orders_df,
+            volunteers_df=run.volunteers_df,
+            scenario_cfg=run.scenario_config,
+            result=run.result,
+            slot_matrix=slot_matrix,
+        )
+    except KeyError as exc:
         raise HTTPException(
             status_code=404,
-            detail=f"No assignment found for order_id={order_id} in run_id={run.run_id}",
-        )
+            detail=f"Order order_id={order_id} not found in run_id={run.run_id}",
+        ) from exc
 
-    return AssignmentExplanationResponse(
-        run_id=run.run_id,
-        request_id=match.request_id,
-        slot_start=match.slot_start,
-        slot_index=match.slot_index,
-        wave=match.wave,
-        minutes_to_deadline=match.minutes_to_deadline,
-        chosen=ChosenVolunteerScore(
-            volunteer_id=match.volunteer_id,
-            slot_start=match.slot_start,
-            total_score=match.total_score,
-            distance_km=match.distance_km,
-            distance_score=match.distance_score,
-            freshness_score=match.freshness_score,
-            capacity_score=match.capacity_score,
-            urgency_score=match.urgency_score,
-        ),
-        runner_ups=[
-            RunnerUpExplanation(
-                rank=idx + 2,
-                volunteer_id=ru.volunteer_id,
-                slot_start=ru.slot_start,
-                total_score=ru.total_score,
-                score_delta=ru.score_delta,
-                distance_score=ru.distance_score,
-                freshness_score=ru.freshness_score,
-                capacity_score=ru.capacity_score,
-                urgency_score=ru.urgency_score,
-                reason=_build_runner_up_reason(idx + 2, match, ru),
-            )
-            for idx, ru in enumerate(match.runner_ups)
-        ],
-    )
+    explain_cache.put(explanation)
+    return _serialize_explanation(explanation)
 
 
 @app.get(

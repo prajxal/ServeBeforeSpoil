@@ -210,48 +210,112 @@ class AssignmentsResponse(BaseModel):
     )
 
 
-class ChosenVolunteerScore(BaseModel):
+class ComponentContributionsOut(BaseModel):
+    distance: float = Field(..., description="Weighted distance contribution (weight * distance_score).")
+    freshness: float = Field(..., description="Weighted freshness contribution (weight * freshness_score).")
+    capacity: float = Field(..., description="Weighted capacity contribution (weight * capacity_score).")
+    urgency: float = Field(..., description="Weighted urgency contribution (weight * urgency_score).")
+
+
+class CounterfactualImpactOut(BaseModel):
+    opportunity_cost_score: float = Field(
+        ...,
+        ge=0.0,
+        description="Global total_score loss (>= 0) from forcing this alternative instead of actual optimum.",
+    )
+    delta_total_score: float = Field(
+        ..., description="Change in global total_score (counterfactual - actual, <= 0)."
+    )
+    delta_perishables_served: int = Field(
+        ..., description="Change in perishable orders served (counterfactual - actual)."
+    )
+    delta_perishables_spoiled: int = Field(
+        ..., description="Change in spoiled perishables (counterfactual - actual)."
+    )
+    delta_mean_km: float = Field(
+        ..., description="Change in mean volunteer km (counterfactual - actual)."
+    )
+
+
+class ChosenExplanationOut(BaseModel):
     volunteer_id: int = Field(..., description="Assigned volunteer identifier.")
     slot_start: dt.time = Field(..., description="Assigned dispatch slot start time.")
-    total_score: float = Field(..., description="Weighted composite score in [0, 1].")
+    slot_index: int = Field(..., ge=0, description="0-based dispatch slot index.")
+    wave: int = Field(..., ge=1, description="1-based dispatch wave alias (slot_index + 1).")
+    minutes_to_deadline: int = Field(..., ge=0, description="Minutes from slot_start until spoil_deadline.")
     distance_km: float = Field(..., description="Route haversine distance in km.")
+    total_score: float = Field(..., description="Weighted composite score in [0, 1].")
     distance_score: float = Field(..., description="Distance component score in [0, 1].")
     freshness_score: float = Field(..., description="Freshness component score in [0, 1].")
     capacity_score: float = Field(..., description="Capacity component score in [0, 1].")
     urgency_score: float = Field(..., description="Urgency component score in [0, 1].")
+    contributions: ComponentContributionsOut = Field(
+        ..., description="Weighted component contributions summing to total_score."
+    )
 
 
-class RunnerUpExplanation(BaseModel):
-    rank: int = Field(..., ge=2, description="Overall candidate rank (2 for 1st runner-up, etc.).")
-    volunteer_id: int = Field(..., description="Runner-up volunteer identifier.")
+class AlternativeExplanationOut(BaseModel):
+    rank: int = Field(..., ge=1, description="Candidate rank ordered by feasibility and score.")
+    volunteer_id: int = Field(..., description="Alternative volunteer identifier.")
     slot_start: dt.time | None = Field(
-        default=None, description="Best feasible slot start time for this runner-up."
+        default=None, description="Best feasible slot start time (null when hard-blocked)."
     )
-    total_score: float = Field(..., description="Runner-up composite score.")
-    score_delta: float = Field(
-        ..., description="Chosen volunteer total_score minus runner-up total_score."
+    slot_index: int | None = Field(
+        default=None, description="Best feasible 0-based slot index (null when hard-blocked)."
     )
-    distance_score: float = Field(..., description="Runner-up distance component score.")
-    freshness_score: float = Field(..., description="Runner-up freshness component score.")
-    capacity_score: float = Field(..., description="Runner-up capacity component score.")
-    urgency_score: float = Field(..., description="Runner-up urgency component score.")
-    reason: str = Field(
-        ..., description="One-line natural-language explanation of why this volunteer lost."
+    feasible: bool = Field(..., description="True when the volunteer had at least one feasible slot.")
+    hard_blockers: list[str] = Field(
+        ..., description="Structural hard blockers when feasible=false."
+    )
+    total_score: float = Field(..., description="Composite score for this alternative edge.")
+    distance_score: float = Field(..., description="Alternative distance component score.")
+    freshness_score: float = Field(..., description="Alternative freshness component score.")
+    capacity_score: float = Field(..., description="Alternative capacity component score.")
+    urgency_score: float = Field(..., description="Alternative urgency component score.")
+    contributions: ComponentContributionsOut = Field(
+        ..., description="Weighted component contributions for this alternative."
+    )
+    counterfactual: CounterfactualImpactOut | None = Field(
+        default=None,
+        description="Exact global counterfactual opportunity cost (null when hard-blocked).",
     )
 
 
-class AssignmentExplanationResponse(BaseModel):
+class DisplacingOrderOut(BaseModel):
+    request_id: int = Field(..., description="Assigned order ID holding a feasible slot.")
+    volunteer_id: int = Field(..., description="Volunteer holding that slot.")
+    slot_start: dt.time = Field(..., description="Slot start time.")
+    slot_index: int = Field(..., ge=0, description="0-based slot index.")
+    perishable: bool = Field(..., description="Whether the occupying order is perishable.")
+    total_score: float = Field(..., description="Occupying order's score in this slot.")
+    candidate_score_for_order: float = Field(
+        ..., description="Score the unassigned order itself would have achieved in this slot."
+    )
+
+
+class OrderExplanation(BaseModel):
     run_id: str = Field(..., description="Run ID this explanation belongs to.")
     request_id: int = Field(..., description="Explained order request identifier.")
-    slot_start: dt.time = Field(..., description="Assigned dispatch slot start time.")
-    slot_index: int = Field(..., ge=0, description="0-based dispatch slot index.")
-    wave: int = Field(..., ge=1, description="1-based dispatch wave alias (slot_index + 1).")
-    minutes_to_deadline: int = Field(
-        ..., ge=0, description="Minutes remaining from slot_start until spoil_deadline."
+    status: Literal["assigned", "unassigned"] = Field(
+        ..., description="Whether the order was served or unassigned in this run."
     )
-    chosen: ChosenVolunteerScore = Field(..., description="Chosen volunteer score breakdown.")
-    runner_ups: list[RunnerUpExplanation] = Field(
-        ..., description="Top-2 runner-up volunteers with natural-language explanations."
+    reason_code: UnassignedReason | None = Field(
+        default=None, description="Unassigned reason code when status='unassigned'."
+    )
+    chosen: ChosenExplanationOut | None = Field(
+        default=None, description="Chosen volunteer & contributions when status='assigned'."
+    )
+    alternatives: list[AlternativeExplanationOut] = Field(
+        ..., description="Top-3 alternative volunteers with feasibility and counterfactual costs."
+    )
+    displaced_by: list[DisplacingOrderOut] = Field(
+        ..., description="Up to 3 orders holding feasible slots when status='unassigned'."
+    )
+    summary: str = Field(
+        ..., description="Deterministic template summary grounded in structured facts."
+    )
+    compute_time_ms: float = Field(
+        ..., description="Time spent computing this explanation in milliseconds."
     )
 
 
