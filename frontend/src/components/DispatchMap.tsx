@@ -1,19 +1,30 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import L from "leaflet";
-import type { AssignmentOut, OrderOut, VolunteerOut } from "../types";
+import type {
+  AssignmentOut,
+  OrderOut,
+  UnassignedOrderOut,
+  VolunteerOut,
+} from "../types";
 
 interface DispatchMapProps {
   orders: OrderOut[];
   volunteers: VolunteerOut[];
   assignments: AssignmentOut[];
+  unassigned: UnassignedOrderOut[];
   selectedOrderId: number | null;
   onSelectOrder: (orderId: number) => void;
+}
+
+function formatTimeShort(hhmmss: string): string {
+  return hhmmss.slice(0, 5);
 }
 
 export function DispatchMap({
   orders,
   volunteers,
   assignments,
+  unassigned,
   selectedOrderId,
   onSelectOrder,
 }: DispatchMapProps) {
@@ -27,6 +38,19 @@ export function DispatchMap({
 
   const [showLines, setShowLines] = useState(true);
   const switchId = useId();
+
+  const assignmentByOrder = useMemo(
+    () => new Map(assignments.map((a) => [a.request_id, a])),
+    [assignments]
+  );
+  const unassignedByOrder = useMemo(
+    () => new Map(unassigned.map((u) => [u.request_id, u])),
+    [unassigned]
+  );
+  const orderById = useMemo(
+    () => new Map(orders.map((o) => [o.request_id, o])),
+    [orders]
+  );
 
   useEffect(() => {
     if (typeof HTMLInputElement !== "undefined" && !("switch" in HTMLInputElement.prototype)) {
@@ -76,19 +100,42 @@ export function DispatchMap({
       const latLng: L.LatLngExpression = [order.pickup_lat, order.pickup_lon];
       bounds.extend(latLng);
       const isSelected = order.request_id === selectedOrderId;
+      const assigned = assignmentByOrder.get(order.request_id);
+      const unserved = unassignedByOrder.get(order.request_id);
 
-      const marker = L.circleMarker(latLng, {
-        radius: isSelected ? 8 : order.perishable ? 5 : 4,
-        color: isSelected ? "#0f172a" : order.perishable ? "#b45309" : "#1d4ed8",
-        fillColor: order.perishable ? "#f59e0b" : "#3b82f6",
-        fillOpacity: isSelected ? 1 : 0.8,
-        weight: isSelected ? 3 : 1,
-      });
+      const markerOptions: L.CircleMarkerOptions = unserved
+        ? {
+            radius: isSelected ? 8 : 5,
+            color: isSelected ? "#0f172a" : "#dc2626",
+            fillColor: "#fee2e2",
+            fillOpacity: isSelected ? 1 : 0.85,
+            weight: isSelected ? 3 : 2,
+            dashArray: "3 3",
+          }
+        : {
+            radius: isSelected ? 8 : order.perishable ? 5 : 4,
+            color: isSelected ? "#0f172a" : order.perishable ? "#b45309" : "#1d4ed8",
+            fillColor: order.perishable ? "#f59e0b" : "#3b82f6",
+            fillOpacity: isSelected ? 1 : 0.8,
+            weight: isSelected ? 3 : 1,
+          };
+
+      const marker = L.circleMarker(latLng, markerOptions);
+
+      const windowText = `${formatTimeShort(order.ready_time)}–${formatTimeShort(order.spoil_deadline)}${
+        order.simulated ? " (simulated)" : ""
+      }`;
+      const statusText = assigned
+        ? `Assigned: V${assigned.volunteer_id} @ Slot ${formatTimeShort(assigned.slot_start)} (Wave ${assigned.wave})`
+        : unserved
+        ? `Unassigned (${unserved.reason})`
+        : "Unassigned";
 
       marker.bindPopup(
         `<strong>Order #${order.request_id}</strong><br/>` +
-          `Type: ${order.perishable ? "Perishable" : "Non-perishable"}<br/>` +
-          `Quantity: ${order.quantity}<br/>` +
+          `Type: ${order.perishable ? "Perishable" : "Non-perishable"} · Qty: ${order.quantity}<br/>` +
+          `Window: ${windowText}<br/>` +
+          `Status: ${statusText}<br/>` +
           `Urgency: ${order.urgency_score.toFixed(3)}`
       );
       marker.on("click", () => {
@@ -118,7 +165,7 @@ export function DispatchMap({
       map.fitBounds(bounds, { padding: [24, 24] });
       hasFittedBoundsRef.current = true;
     }
-  }, [orders, volunteers, selectedOrderId]);
+  }, [orders, volunteers, assignmentByOrder, unassignedByOrder, selectedOrderId]);
 
   useEffect(() => {
     const linesLayer = linesLayerRef.current;
@@ -131,7 +178,6 @@ export function DispatchMap({
       return;
     }
 
-    const orderById = new Map(orders.map((o) => [o.request_id, o]));
     const volById = new Map(volunteers.map((v) => [v.volunteer_id, v]));
 
     for (const assignment of assignments) {
@@ -162,7 +208,7 @@ export function DispatchMap({
         line.bringToFront();
       }
     }
-  }, [showLines, orders, volunteers, assignments, selectedOrderId]);
+  }, [showLines, orderById, volunteers, assignments, selectedOrderId]);
 
   // Reflow Leaflet canvas when the side panel opens or closes.
   useEffect(() => {
@@ -187,7 +233,7 @@ export function DispatchMap({
             Pickup &amp; Volunteer Dispatch Map
           </h2>
           <p className="text-xs text-slate-600">
-            Click any order marker or assignment line to inspect candidate scores and runner-up explanations.
+            Click any order marker or assignment line to inspect slot timing, component scores, or unserved reasons.
           </p>
         </div>
 
@@ -220,11 +266,15 @@ export function DispatchMap({
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full border border-amber-700 bg-amber-500" />
-          Perishable Order Pickup
+          Served Perishable
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full border border-blue-700 bg-blue-500" />
-          Non-Perishable Order Pickup
+          Served Non-Perishable
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full border-2 border-dashed border-red-600 bg-red-100" />
+          Unassigned ({unassigned.length})
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-0.5 w-4 bg-slate-600" />
@@ -233,10 +283,61 @@ export function DispatchMap({
         {selectedOrderId !== null && (
           <span className="inline-flex items-center gap-1.5 font-medium text-red-700">
             <span className="inline-block h-0.5 w-4 bg-red-600" />
-            Selected Match (Order #{selectedOrderId})
+            Selected (Order #{selectedOrderId})
           </span>
         )}
       </div>
+
+      {unassigned.length > 0 && (
+        <div className="mt-4 rounded-md border border-red-200 bg-red-50/40 p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-red-900">
+              Unassigned Orders ({unassigned.length})
+            </h3>
+            <span className="text-[11px] text-red-800">
+              Click an order to locate it on the map
+            </span>
+          </div>
+          <div className="max-h-40 overflow-y-auto rounded border border-red-200 bg-white">
+            <ul className="divide-y divide-slate-100 text-xs">
+              {unassigned.map((item) => {
+                const order = orderById.get(item.request_id);
+                const isSelected = item.request_id === selectedOrderId;
+                return (
+                  <li key={item.request_id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectOrder(item.request_id)}
+                      className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-red-50/60 ${
+                        isSelected ? "bg-red-50 font-semibold" : ""
+                      }`}
+                    >
+                      <span className="text-slate-800">
+                        Order #{item.request_id}
+                        {order && (
+                          <span className="ml-2 text-slate-500">
+                            {order.perishable ? "Perishable" : "Standard"} · Qty {order.quantity} ·{" "}
+                            {formatTimeShort(order.ready_time)}–{formatTimeShort(order.spoil_deadline)}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                          item.reason === "no_feasible_slot"
+                            ? "bg-rose-100 text-rose-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {item.reason}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

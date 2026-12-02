@@ -8,10 +8,15 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { AssignmentExplanationResponse, OrderOut } from "../types";
+import type {
+  AssignmentExplanationResponse,
+  OrderOut,
+  UnassignedOrderOut,
+} from "../types";
 
 interface AssignmentExplainPanelProps {
   order: OrderOut | null;
+  unassignedEntry: UnassignedOrderOut | null;
   explanation: AssignmentExplanationResponse | null;
   loading: boolean;
   error: string | null;
@@ -20,13 +25,14 @@ interface AssignmentExplainPanelProps {
 
 const COMPONENT_META = [
   { key: "distance_score", label: "Proximity (Distance)", color: "#2563eb" },
-  { key: "time_fit_score", label: "Time-Window Fit", color: "#059669" },
+  { key: "freshness_score", label: "Freshness", color: "#059669" },
   { key: "capacity_score", label: "Capacity Match", color: "#7c3aed" },
   { key: "urgency_score", label: "Order Urgency", color: "#d97706" },
 ] as const;
 
 export function AssignmentExplainPanel({
   order,
+  unassignedEntry,
   explanation,
   loading,
   error,
@@ -50,15 +56,26 @@ export function AssignmentExplainPanel({
           <h2 id="explain-panel-title" className="text-base font-semibold text-slate-900">
             {explanation
               ? `Match Explanation: Order #${explanation.request_id}`
+              : unassignedEntry
+              ? `Unassigned Order #${unassignedEntry.request_id}`
               : "Match Explanation"}
           </h2>
           {explanation && order && (
             <p className="mt-0.5 text-xs text-slate-600">
-              Assigned to <strong>Volunteer V{explanation.chosen.volunteer_id}</strong> in Round{" "}
-              {explanation.round_number} &middot; {order.quantity}{" "}
-              {order.quantity === 1 ? "unit" : "units"} &middot;{" "}
-              {order.perishable ? "Perishable" : "Non-perishable"} &middot;{" "}
-              {explanation.chosen.distance_km.toFixed(2)} km to pickup
+              Assigned to <strong>Volunteer V{explanation.chosen.volunteer_id}</strong> · Slot{" "}
+              <strong>{explanation.slot_start.slice(0, 5)}</strong> (Wave {explanation.wave}) ·{" "}
+              {order.quantity} {order.quantity === 1 ? "unit" : "units"} ·{" "}
+              {order.perishable ? "Perishable" : "Non-perishable"} ·{" "}
+              {explanation.chosen.distance_km.toFixed(2)} km route ·{" "}
+              {explanation.minutes_to_deadline} min to deadline
+            </p>
+          )}
+          {unassignedEntry && order && (
+            <p className="mt-0.5 text-xs text-slate-600">
+              {order.quantity} {order.quantity === 1 ? "unit" : "units"} ·{" "}
+              {order.perishable ? "Perishable" : "Non-perishable"} · Window{" "}
+              {order.ready_time.slice(0, 5)}–{order.spoil_deadline.slice(0, 5)}
+              {order.simulated ? " (simulated)" : ""}
             </p>
           )}
         </div>
@@ -73,6 +90,19 @@ export function AssignmentExplainPanel({
         </button>
       </div>
 
+      {unassignedEntry && !loading && (
+        <div className="mt-4 rounded-md border border-red-200 bg-red-50/70 p-3 text-xs leading-relaxed text-red-900">
+          <p className="font-semibold">
+            Status: Unserved (<code>{unassignedEntry.reason}</code>)
+          </p>
+          <p className="mt-1 text-red-800">
+            {unassignedEntry.reason === "no_feasible_slot"
+              ? "No volunteer shift covers a slot between this order's ready time and spoilage deadline with sufficient vehicle capacity."
+              : "Feasible volunteer slots existed for this order, but higher-scoring orders filled all compatible slots in the global assignment."}
+          </p>
+        </div>
+      )}
+
       {loading && (
         <div className="py-8 text-sm text-slate-600">
           Loading score breakdown and runner-up explanations…
@@ -85,12 +115,14 @@ export function AssignmentExplainPanel({
         </div>
       )}
 
-      {!loading && !error && explanation && (
+      {!loading && !error && !unassignedEntry && explanation && (
         <div className="mt-4 space-y-5">
           {/* 1. Chosen volunteer's 4 component scores as a horizontal bar chart */}
           <figure>
             <figcaption className="mb-1 flex items-baseline justify-between text-xs font-semibold uppercase tracking-wide text-slate-600">
-              <span>Chosen Volunteer (V{explanation.chosen.volunteer_id}) Score Breakdown</span>
+              <span>
+                Chosen Volunteer (V{explanation.chosen.volunteer_id} @ {explanation.chosen.slot_start.slice(0, 5)})
+              </span>
               <span className="tabular-nums text-slate-900">
                 Total: {explanation.chosen.total_score.toFixed(3)}
               </span>

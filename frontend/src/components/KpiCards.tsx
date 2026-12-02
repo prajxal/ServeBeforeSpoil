@@ -7,19 +7,19 @@ interface KpiCardsProps {
 export function KpiCards({ metrics }: KpiCardsProps) {
   const cards = [
     {
-      label: "Orders Assigned",
+      label: "Orders Served",
       value: `${metrics.pct_orders_assigned.toFixed(1)}%`,
-      detail: `${metrics.assigned_orders} of ${metrics.total_orders} orders (${metrics.rounds_executed} rounds)`,
+      detail: `${metrics.assigned_orders} of ${metrics.total_orders} orders (${metrics.total_slots} slots, ${metrics.unassigned_orders} unserved)`,
     },
     {
       label: "Avg Distance Score",
       value: metrics.avg_distance_score.toFixed(3),
-      detail: "Normalized proximity in [0, 1]",
+      detail: "Normalized route proximity in [0, 1]",
     },
     {
-      label: "Perishable On-Time",
+      label: "Perishable Covered",
       value: `${metrics.pct_perishable_within_pickup_window.toFixed(1)}%`,
-      detail: "Matched within pickup window",
+      detail: "Perishables matched in valid slot before spoilage",
     },
     {
       label: "Volunteer Utilization",
@@ -30,7 +30,7 @@ export function KpiCards({ metrics }: KpiCardsProps) {
 
   return (
     <section aria-labelledby="kpi-heading">
-      <h2 id="kpi-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-600 mb-3">
+      <h2 id="kpi-heading" className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-600">
         Dispatch Metrics
       </h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -20,7 +20,7 @@ function DashboardSkeleton() {
         role="status"
         className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600"
       >
-        Loading orders, volunteer shifts, and optimal dispatch assignments…
+        Loading orders, volunteer shifts, and slot-based dispatch assignments…
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -80,17 +80,29 @@ export function App() {
     void loadDashboard();
   }, [loadDashboard]);
 
+  const selectedUnassigned =
+    data && selectedOrderId !== null
+      ? data.assignments.unassigned.find((u) => u.request_id === selectedOrderId) ?? null
+      : null;
+
   useEffect(() => {
-    if (selectedOrderId === null) {
+    if (selectedOrderId === null || !data) {
       setExplanation(null);
       setExplainError(null);
+      setExplainLoading(false);
+      return;
+    }
+    if (selectedUnassigned) {
+      setExplanation(null);
+      setExplainError(null);
+      setExplainLoading(false);
       return;
     }
 
     let active = true;
     setExplainLoading(true);
     setExplainError(null);
-    fetchAssignmentExplanation(selectedOrderId)
+    fetchAssignmentExplanation(selectedOrderId, data.assignments.run_id)
       .then((res) => {
         if (active) {
           setExplanation(res);
@@ -112,7 +124,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [selectedOrderId]);
+  }, [selectedOrderId, selectedUnassigned, data]);
 
   async function handleCommitWeights(weights: WeightsDict) {
     if (!data) {
@@ -122,7 +134,7 @@ export function App() {
     const prevMap = new Map(
       data.assignments.assignments.map((a) => [
         a.request_id,
-        `${a.volunteer_id}:${a.round_number}`,
+        `${a.volunteer_id}:${a.slot_index}`,
       ])
     );
 
@@ -132,7 +144,7 @@ export function App() {
       const updated = await recomputeAssignments(weights);
       let changed = 0;
       for (const a of updated.assignments.assignments) {
-        if (prevMap.get(a.request_id) !== `${a.volunteer_id}:${a.round_number}`) {
+        if (prevMap.get(a.request_id) !== `${a.volunteer_id}:${a.slot_index}`) {
           changed += 1;
         }
       }
@@ -149,17 +161,28 @@ export function App() {
       );
 
       if (selectedOrderId !== null) {
-        setExplainLoading(true);
-        try {
-          const refreshedExplain = await fetchAssignmentExplanation(selectedOrderId);
-          setExplanation(refreshedExplain);
+        const isNowUnassigned = updated.assignments.unassigned.some(
+          (u) => u.request_id === selectedOrderId
+        );
+        if (isNowUnassigned) {
+          setExplanation(null);
           setExplainError(null);
-        } catch (err: unknown) {
-          setExplainError(
-            err instanceof Error ? err.message : "Failed to refresh match explanation."
-          );
-        } finally {
-          setExplainLoading(false);
+        } else {
+          setExplainLoading(true);
+          try {
+            const refreshedExplain = await fetchAssignmentExplanation(
+              selectedOrderId,
+              updated.assignments.run_id
+            );
+            setExplanation(refreshedExplain);
+            setExplainError(null);
+          } catch (err: unknown) {
+            setExplainError(
+              err instanceof Error ? err.message : "Failed to refresh match explanation."
+            );
+          } finally {
+            setExplainLoading(false);
+          }
         }
       }
     } catch (err: unknown) {
@@ -182,13 +205,32 @@ export function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            ServeBeforeSpoil Dispatch Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Perishable food rescue matching overview across orders, volunteer shifts, and assignment quality.
-          </p>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              ServeBeforeSpoil Dispatch Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Perishable food rescue matching overview across discrete dispatch slots, volunteer shifts, and spoilage deadlines.
+            </p>
+          </div>
+          {data && (
+            <div className="flex items-center gap-2">
+              {data.assignments.scenario.simulated ? (
+                <span
+                  title="Ready times and perishable shelf lives are simulated on top of the FoodGo CSVs"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900"
+                >
+                  Simulated scenario · seed {data.assignments.scenario.seed} ·{" "}
+                  {data.assignments.scenario.slot_minutes}m slots
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-800">
+                  Dataset as-is · {data.assignments.scenario.slot_minutes}m slots
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
@@ -221,7 +263,7 @@ export function App() {
 
         {!loading && !loadError && isEmptyDataset && (
           <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-700">
-            No cleaned orders or volunteers were returned by the backend. Run the data fetch and cleaning pipeline first.
+            No cleaned orders or volunteers were returned by the backend. Run the data cleaning pipeline first.
           </div>
         )}
 
@@ -265,6 +307,7 @@ export function App() {
                 orders={data.orders}
                 volunteers={data.volunteers}
                 assignments={data.assignments.assignments}
+                unassigned={data.assignments.unassigned}
                 selectedOrderId={selectedOrderId}
                 onSelectOrder={setSelectedOrderId}
               />
@@ -272,6 +315,7 @@ export function App() {
               {selectedOrderId !== null && (
                 <AssignmentExplainPanel
                   order={selectedOrder}
+                  unassignedEntry={selectedUnassigned}
                   explanation={explanation}
                   loading={explainLoading}
                   error={explainError}

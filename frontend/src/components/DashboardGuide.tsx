@@ -6,21 +6,32 @@ export function DashboardGuide() {
       </summary>
       <div className="mt-3 space-y-2 border-t border-slate-200 pt-3 text-sm leading-relaxed text-slate-700">
         <p>
-          This dashboard shows how <strong>500 food rescue orders</strong> are matched with{" "}
-          <strong>50 volunteer couriers</strong> across multiple dispatch rounds so perishable food is picked up before it spoils.
+          This dashboard solves an exact one-shot slot-based assignment across{" "}
+          <strong>500 food rescue orders</strong> and <strong>50 volunteer couriers</strong> over{" "}
+          30-minute dispatch slots so perishable food is matched within simulated ready and spoilage
+          windows.
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <strong>Top KPI cards:</strong> Summarize how many orders are assigned, how close volunteers start to pickups (higher distance score is closer), whether perishable orders are covered during their pickup window, and how actively volunteers are used.
+            <strong>Top KPI cards:</strong> Summarize orders served vs. unserved across discrete
+            slots, average route distance score, perishable coverage before spoilage, and volunteer
+            utilization.
           </li>
           <li>
-            <strong>Map &amp; explanation panel:</strong> Green dots are volunteer starting points, amber dots are perishable orders, blue dots are standard orders, and lines connect matched pairs. Click any order dot or line to open the side panel showing why that volunteer was chosen over the next two runner-ups.
+            <strong>Map &amp; explanation panel:</strong> Green dots are volunteer starting points,
+            amber/blue dots are served perishable/standard orders, dashed red circles are unassigned
+            orders, and lines connect matched pairs. Click any order dot, unassigned row, or line to
+            inspect slot timing, scores, runner-ups, or unserved reasons.
           </li>
           <li>
-            <strong>What-if priority sliders:</strong> Drag any of the four sliders (Distance, Time Fit, Capacity, Urgency) and release to recalculate all 500 matches live and observe how changing priorities reshuffles assignments.
+            <strong>What-if priority sliders:</strong> Drag any of the four sliders (Distance
+            Proximity, Freshness, Capacity Fit, Spoilage Urgency) and release to recompute the exact
+            global slot assignment live.
           </li>
           <li>
-            <strong>Bottom charts:</strong> Show the distribution of match quality scores (0 to 1), the mix of perishable vs. non-perishable orders, and each volunteer&apos;s assigned order load alongside their vehicle capacity.
+            <strong>Bottom charts:</strong> Show the distribution of match quality scores (0 to 1),
+            the mix of perishable vs. non-perishable orders, and each volunteer&apos;s assigned
+            order load alongside their vehicle capacity.
           </li>
         </ul>
       </div>
