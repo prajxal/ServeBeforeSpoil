@@ -15,8 +15,8 @@ import { EvaluationSection } from "./components/EvaluationSection";
 import { KpiCards } from "./components/KpiCards";
 import { WeightControls } from "./components/WeightControls";
 import type {
-  AssignmentExplanationResponse,
   EvaluationSuiteData,
+  OrderExplanation,
   WeightsDict,
 } from "./types";
 
@@ -67,9 +67,10 @@ export function App() {
   const [reshuffledCount, setReshuffledCount] = useState<number | null>(null);
 
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
-  const [explanation, setExplanation] = useState<AssignmentExplanationResponse | null>(null);
+  const [explanation, setExplanation] = useState<OrderExplanation | null>(null);
   const [explainLoading, setExplainLoading] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
+  const [explainNonce, setExplainNonce] = useState(0);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -105,19 +106,10 @@ export function App() {
     void loadDashboard();
   }, [loadDashboard]);
 
-  const selectedUnassigned =
-    data && selectedOrderId !== null
-      ? data.assignments.unassigned.find((u) => u.request_id === selectedOrderId) ?? null
-      : null;
+  const activeRunId = data?.assignments.run_id ?? null;
 
   useEffect(() => {
-    if (selectedOrderId === null || !data) {
-      setExplanation(null);
-      setExplainError(null);
-      setExplainLoading(false);
-      return;
-    }
-    if (selectedUnassigned) {
+    if (selectedOrderId === null || !activeRunId) {
       setExplanation(null);
       setExplainError(null);
       setExplainLoading(false);
@@ -127,7 +119,7 @@ export function App() {
     let active = true;
     setExplainLoading(true);
     setExplainError(null);
-    fetchAssignmentExplanation(selectedOrderId, data.assignments.run_id)
+    fetchAssignmentExplanation(selectedOrderId, activeRunId)
       .then((res) => {
         if (active) {
           setExplanation(res);
@@ -149,7 +141,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [selectedOrderId, selectedUnassigned, data]);
+  }, [selectedOrderId, activeRunId, explainNonce]);
 
   async function handleCommitWeights(weights: WeightsDict) {
     if (!data) {
@@ -184,32 +176,6 @@ export function App() {
             }
           : prev
       );
-
-      if (selectedOrderId !== null) {
-        const isNowUnassigned = updated.assignments.unassigned.some(
-          (u) => u.request_id === selectedOrderId
-        );
-        if (isNowUnassigned) {
-          setExplanation(null);
-          setExplainError(null);
-        } else {
-          setExplainLoading(true);
-          try {
-            const refreshedExplain = await fetchAssignmentExplanation(
-              selectedOrderId,
-              updated.assignments.run_id
-            );
-            setExplanation(refreshedExplain);
-            setExplainError(null);
-          } catch (err: unknown) {
-            setExplainError(
-              err instanceof Error ? err.message : "Failed to refresh match explanation."
-            );
-          } finally {
-            setExplainLoading(false);
-          }
-        }
-      }
     } catch (err: unknown) {
       setRecomputeError(
         err instanceof Error ? err.message : "Failed to recompute assignments."
@@ -324,7 +290,7 @@ export function App() {
             <div
               className={
                 selectedOrderId !== null
-                  ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_430px] lg:items-start"
+                  ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start"
                   : ""
               }
             >
@@ -340,10 +306,11 @@ export function App() {
               {selectedOrderId !== null && (
                 <AssignmentExplainPanel
                   order={selectedOrder}
-                  unassignedEntry={selectedUnassigned}
                   explanation={explanation}
                   loading={explainLoading}
                   error={explainError}
+                  onSelectOrder={setSelectedOrderId}
+                  onRetry={() => setExplainNonce((n) => n + 1)}
                   onClose={() => setSelectedOrderId(null)}
                 />
               )}

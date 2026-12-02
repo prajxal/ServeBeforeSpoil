@@ -114,39 +114,72 @@ export interface AssignmentsResponse {
   unassigned: UnassignedOrderOut[];
 }
 
-export interface ChosenVolunteerScore {
-  volunteer_id: number;
-  slot_start: string;
-  total_score: number;
-  distance_km: number;
-  distance_score: number;
-  freshness_score: number;
-  capacity_score: number;
-  urgency_score: number;
+export interface ComponentContributions {
+  distance: number;
+  freshness: number;
+  capacity: number;
+  urgency: number;
 }
 
-export interface RunnerUpExplanation {
-  rank: number;
-  volunteer_id: number;
-  slot_start: string | null;
-  total_score: number;
-  score_delta: number;
-  distance_score: number;
-  freshness_score: number;
-  capacity_score: number;
-  urgency_score: number;
-  reason: string;
+export interface CounterfactualImpact {
+  opportunity_cost_score: number;
+  delta_total_score: number;
+  delta_perishables_served: number;
+  delta_perishables_spoiled: number;
+  delta_mean_km: number;
 }
 
-export interface AssignmentExplanationResponse {
-  run_id: string;
-  request_id: number;
+export interface ChosenExplanation {
+  volunteer_id: number;
   slot_start: string;
   slot_index: number;
   wave: number;
   minutes_to_deadline: number;
-  chosen: ChosenVolunteerScore;
-  runner_ups: RunnerUpExplanation[];
+  distance_km: number;
+  total_score: number;
+  distance_score: number;
+  freshness_score: number;
+  capacity_score: number;
+  urgency_score: number;
+  contributions: ComponentContributions;
+}
+
+export interface AlternativeExplanation {
+  rank: number;
+  volunteer_id: number;
+  slot_start: string | null;
+  slot_index: number | null;
+  feasible: boolean;
+  hard_blockers: string[];
+  total_score: number;
+  distance_score: number;
+  freshness_score: number;
+  capacity_score: number;
+  urgency_score: number;
+  contributions: ComponentContributions;
+  counterfactual: CounterfactualImpact | null;
+}
+
+export interface DisplacingOrderSummary {
+  request_id: number;
+  volunteer_id: number;
+  slot_start: string;
+  slot_index: number;
+  perishable: boolean;
+  total_score: number;
+  candidate_score_for_order: number;
+}
+
+export interface OrderExplanation {
+  run_id: string;
+  request_id: number;
+  status: "assigned" | "unassigned";
+  reason_code: UnassignedReason | null;
+  chosen: ChosenExplanation | null;
+  alternatives: AlternativeExplanation[];
+  displaced_by: DisplacingOrderSummary[];
+  summary: string;
+  compute_time_ms: number;
 }
 
 export interface BestBaselineComparison {

@@ -1,11 +1,11 @@
 import type {
-  AssignmentExplanationResponse,
   AssignmentsResponse,
   EvaluationBaselinesResponse,
   EvaluationSuiteData,
   EvaluationSupplyResponse,
   EvaluationSweepResponse,
   MetricsResponse,
+  OrderExplanation,
   OrderOut,
   PaginatedOrdersResponse,
   PaginatedVolunteersResponse,
@@ -71,9 +71,9 @@ export async function recomputeAssignments(
 export async function fetchAssignmentExplanation(
   orderId: number,
   runId?: string
-): Promise<AssignmentExplanationResponse> {
+): Promise<OrderExplanation> {
   const suffix = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
-  return fetchJson<AssignmentExplanationResponse>(`/assignments/${orderId}/explain${suffix}`);
+  return fetchJson<OrderExplanation>(`/assignments/${orderId}/explain${suffix}`);
 }
 
 export async function fetchEvaluationSuite(): Promise<EvaluationSuiteData> {
