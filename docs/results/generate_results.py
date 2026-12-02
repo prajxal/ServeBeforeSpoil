@@ -1134,8 +1134,13 @@ def generate_all_results(
 
     scalability_rows = _run_scalability_experiment(base_orders, base_vols)
 
+    tableau_dir = (
+        REPO_ROOT / "docs" / "tableau" / "data"
+        if out_dir.resolve() == DEFAULT_RESULTS_DIR.resolve()
+        else out_dir / "tableau"
+    )
     t_export = time.perf_counter()
-    _ = export_tableau_csvs(REPO_ROOT / "docs" / "tableau" / "data")
+    _ = export_tableau_csvs(tableau_dir)
     export_ms = round((time.perf_counter() - t_export) * 1000.0, 2)
 
     # 5. Populate deterministic numbers.json (NO Cohen's d, includes git_describe)
