@@ -1,4 +1,4 @@
-.PHONY: setup data dev-backend dev-frontend test up down
+.PHONY: setup data dev-backend dev-frontend test results up down
 
 setup:
 	python3 -m venv backend/.venv
@@ -19,6 +19,9 @@ dev-frontend:
 test:
 	cd backend && .venv/bin/pytest
 	cd frontend && npm test && npm run build
+
+results:
+	cd backend && .venv/bin/python ../docs/results/generate_results.py
 
 up:
 	docker compose up --build

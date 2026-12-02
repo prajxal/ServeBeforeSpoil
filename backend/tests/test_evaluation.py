@@ -256,3 +256,52 @@ class TestBaselinesAndEvaluationSchema:
             "no_capacity",
             "no_urgency",
         ]
+
+    def test_generated_results_artifacts(self) -> None:
+        results_dir = Path(__file__).resolve().parents[2] / "docs" / "results"
+        numbers_path = results_dir / "numbers.json"
+        results_md = results_dir / "RESULTS.md"
+        assert numbers_path.exists()
+        assert results_md.exists()
+
+        numbers = json.loads(numbers_path.read_text(encoding="utf-8"))
+        assert len(numbers) >= 200
+        for key, entry in numbers.items():
+            assert isinstance(key, str) and "." in key
+            assert "value" in entry
+            assert set(entry["provenance"].keys()) == {
+                "experiment",
+                "seeds",
+                "scenario_id",
+                "git_commit",
+            }
+
+        for stem in (
+            "dataset_description",
+            "scenario_parameters",
+            "baseline_comparison",
+            "weight_ablation",
+            "supply_sensitivity",
+            "runtime",
+            "shelf_life_sensitivity",
+            "paired_comparison",
+            "scalability",
+            "hourly_perishables",
+            "load_balance",
+        ):
+            for ext in (".csv", ".md", ".tex"):
+                assert (results_dir / "tables" / f"{stem}{ext}").exists()
+
+        for fig_stem in (
+            "fig1_baseline_comparison",
+            "fig2_urgency_tradeoff",
+            "fig3_supply_sensitivity",
+            "fig4_paired_differences",
+            "fig5_dispatch_timeline",
+            "fig6_scalability",
+        ):
+            assert (results_dir / "figures" / f"{fig_stem}.png").exists()
+            assert (results_dir / "figures" / f"{fig_stem}.svg").exists()
+
+        assert (results_dir / "figures" / "fig7_map_screenshot.png").exists()
+        assert (results_dir / "figures" / "fig8_explain_panel_screenshot.png").exists()

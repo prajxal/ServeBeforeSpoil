@@ -90,7 +90,14 @@ make dev-frontend  # http://127.0.0.1:5173
 
 ## Results Summary
 
-> **Note:** Final summary tables and findings will be populated after Task 6 verification. Cached 30-seed evaluation outputs are served from `backend/data/clean/evaluation.json` and exported to `docs/tableau/data/`.
+Across **30 simulated scenario seeds** (`42..71`, `slot_minutes=30`, `use_end_location=True`):
+
+- **`slot_lsa` (proposed)** saves **`79.81 +/- 0.99%`** of perishables (`17.97 +/- 0.89` spoiled), achieves **`0.950 +/- 0.003`** mean freshness, and routes volunteers **`70.45 +/- 0.51 km`** (`99.1%` slot utilisation, `65.80%` overall orders served, `~35 ms` solve time).
+- **Strong practical baseline (`edf`)** saves **`89.29 +/- 1.18%`** of perishables (`9.53 +/- 1.05` spoiled), outperforming default-weight `slot_lsa` on perishables saved (`p = 1.86e-09`, paired Wilcoxon), at the cost of **`42.5%` longer routes** (`100.40 +/- 0.86 km/volunteer`, `+29.96 km` vs. `slot_lsa`).
+- **Urgency trade-off (`seed=42`)**: Increasing `urgency` weight from `0.2` to `0.3` cuts `slot_lsa` spoilage from `18` (`79.78%` saved) to `6` (`93.26%` saved) for `+1.85 km/volunteer` (`71.28 -> 73.13 km`); `urgency >= 0.5` saves `100%` (`0` spoiled) at `74.04 km/volunteer`.
+- **Legacy baseline (`rounds_hungarian`)**: `67.68 +/- 1.24%` perishables saved and `74.17 +/- 0.56 km/volunteer` (strictly dominated by `slot_lsa`).
+
+Full tables, 95% CIs, Wilcoxon tests, ablation, supply/shelf-life sensitivity, synthetic scalability, and 300-dpi figures are auto-generated in [docs/results/RESULTS.md](docs/results/RESULTS.md) via `make results`.
 
 ---
 
