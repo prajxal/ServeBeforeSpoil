@@ -160,12 +160,23 @@ def test_metrics_endpoint_and_run_cache_lru_eviction() -> None:
     m = metrics_resp.json()
     assert m["run_id"] == first_run_id
     assert m["simulated"] is True
-    assert 0.0 < m["pct_orders_assigned"] <= 100.0
-    assert 0.0 <= m["avg_distance_score"] <= 1.0
-    assert 0.0 <= m["pct_perishable_within_pickup_window"] <= 100.0
-    assert 0.0 < m["volunteer_utilization_rate"] <= 100.0
-    assert 0.0 < m["avg_capacity_utilization_pct"] <= 100.0
+    assert 0.0 < m["served_pct"] <= 100.0
+    assert 0.0 <= m["perishable_served_pct"] <= 100.0
+    assert m["perishable_spoiled_count"] >= 0
+    assert 0.0 <= m["mean_freshness_at_pickup"] <= 1.0
+    assert m["mean_volunteer_km"] > 0.0
+    assert m["total_km"] > 0.0
+    assert 0.0 < m["slot_utilisation"] <= 1.0
+    assert 0.0 <= m["load_gini"] < 1.0
     assert m["assigned_orders"] + m["unassigned_orders"] == 500
+    assert set(m["best_baselines"].keys()) == {
+        "perishable_served_pct",
+        "perishable_spoiled_count",
+        "served_pct",
+        "mean_volunteer_km",
+        "slot_utilisation",
+        "mean_freshness_at_pickup",
+    }
 
     # Push 32 more distinct runs so the 32-entry LRU evicts first_run_id.
     run_ids: list[str] = []
@@ -216,11 +227,48 @@ def test_cors_and_openapi_docs() -> None:
         "/assignments",
         "/assignments/{order_id}/explain",
         "/metrics",
+        "/evaluation/baselines",
+        "/evaluation/sweep",
+        "/evaluation/supply",
+        "/evaluation/ablation",
+        "/evaluation/live",
     ):
         assert route in paths
         for method_spec in paths[route].values():
             assert method_spec.get("summary")
             assert method_spec.get("description")
+
+
+def test_evaluation_endpoints_serve_cached_json_and_live() -> None:
+    baselines = client.get("/evaluation/baselines")
+    assert baselines.status_code == 200
+    b_data = baselines.json()
+    assert b_data["num_seeds"] == 30
+    assert "slot_lsa" in b_data["methods"]
+    assert "edf" in b_data["methods"]
+
+    sweep = client.get("/evaluation/sweep")
+    assert sweep.status_code == 200
+    assert len(sweep.json()["points"]) == 11
+
+    supply = client.get("/evaluation/supply")
+    assert supply.status_code == 200
+    assert supply.json()["slot_lengths"] == [15, 20, 30, 45, 60]
+
+    ablation = client.get("/evaluation/ablation")
+    assert ablation.status_code == 200
+    assert len(ablation.json()["variants"]) == 5
+
+    live = client.get("/evaluation/live")
+    assert live.status_code == 200
+    assert set(live.json()["policies"].keys()) == {
+        "fifo",
+        "nearest_greedy",
+        "edf",
+        "random",
+        "rounds_hungarian",
+        "slot_lsa",
+    }
 
 
 def test_api_serves_from_tmp_dir_with_only_raw_csvs(

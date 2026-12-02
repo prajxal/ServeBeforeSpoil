@@ -255,35 +255,58 @@ class AssignmentExplanationResponse(BaseModel):
     )
 
 
+class BestBaselineComparison(BaseModel):
+    policy: str = Field(..., description="Baseline policy achieving the best value for this KPI.")
+    value: float = Field(..., description="Best baseline KPI value on the active scenario.")
+    delta: float = Field(
+        ..., description="Proposed slot_lsa value minus best baseline value."
+    )
+    higher_is_better: bool = Field(
+        ..., description="Whether larger values represent better performance for this KPI."
+    )
+
+
 class MetricsResponse(BaseModel):
     run_id: str = Field(..., description="Run ID these KPIs correspond to.")
     scenario_id: str = Field(..., description="Scenario ID for this run.")
     simulated: bool = Field(..., description="Whether scenario windows and shelf lives are simulated.")
-    pct_orders_assigned: float = Field(
-        ..., description="Percentage of total cleaned orders served (0-100)."
+    served_pct: float = Field(..., description="Percentage of total orders served (0-100).")
+    perishable_served_pct: float = Field(
+        ..., description="Percentage of perishable orders served before spoilage (0-100)."
     )
-    avg_distance_score: float = Field(
-        ..., description="Mean distance_score across all served assignments (0-1)."
+    perishable_spoiled_count: int = Field(
+        ..., description="Count of perishable orders left unserved (spoiled past deadline)."
     )
-    pct_perishable_within_pickup_window: float = Field(
-        ...,
-        description=(
-            "Percentage of all perishable orders assigned to a valid slot within their "
-            "[ready_time, spoil_deadline] and volunteer availability window (0-100)."
-        ),
+    mean_freshness_at_pickup: float = Field(
+        ..., description="Mean freshness_score across served perishable orders (0-1)."
     )
-    volunteer_utilization_rate: float = Field(
-        ..., description="Percentage of volunteers assigned at least one order (0-100)."
+    mean_wait_min_perishable: float = Field(
+        ..., description="Mean wait in minutes (slot_start - ready_time) for served perishables."
     )
-    avg_capacity_utilization_pct: float = Field(
-        ..., description="Mean (order quantity / volunteer capacity) across served orders (0-100)."
+    mean_wait_min_non_perishable: float = Field(
+        ..., description="Mean wait in minutes (slot_start - ready_time) for served non-perishables."
+    )
+    mean_volunteer_km: float = Field(
+        ..., description="Mean route distance in km per volunteer across the fleet."
+    )
+    total_km: float = Field(..., description="Total route distance in km across all served orders.")
+    slot_utilisation: float = Field(
+        ..., description="Fraction of available volunteer-slots used (used_slots / available_slots)."
+    )
+    load_gini: float = Field(
+        ..., description="Gini coefficient of assigned order counts across all volunteers [0, 1)."
     )
     total_orders: int = Field(..., description="Total cleaned orders in dataset.")
     total_volunteers: int = Field(..., description="Total cleaned volunteers in dataset.")
     assigned_orders: int = Field(..., description="Number of served orders.")
     unassigned_orders: int = Field(..., description="Number of unserved orders.")
     total_slots: int = Field(..., description="Number of discrete slots across the dispatch day.")
+    used_slots: int = Field(..., description="Number of volunteer-slots with an assigned order.")
+    available_slots: int = Field(..., description="Total available volunteer-slots across shifts.")
     solve_time_ms: float = Field(..., description="Exact slot solver runtime in milliseconds.")
     active_weights: dict[str, float] = Field(
         ..., description="Normalized weights of this run."
+    )
+    best_baselines: dict[str, BestBaselineComparison] = Field(
+        ..., description="Delta vs best baseline policy on this scenario for headline KPIs."
     )

@@ -71,7 +71,7 @@ def export_score_histogram(
     ax.axvline(mean_score, color="#dc2626", linestyle="--", linewidth=1.6, label=f"Mean = {mean_score:.3f}")
     ax.set_title(
         "Assignment Total Score Distribution\n"
-        f"(Assigned: {metrics['pct_orders_assigned']:.1f}%, Avg Distance Score: {metrics['avg_distance_score']:.3f})",
+        f"(Served: {metrics['served_pct']:.1f}%, Mean Vol km: {metrics['mean_volunteer_km']:.2f})",
         fontsize=12,
         fontweight="bold",
         pad=10,
@@ -111,7 +111,7 @@ def export_perishability_chart(
     ax.set_ylim(0, max(counts) * 1.18)
     ax.set_title(
         "Order Counts by Perishability\n"
-        f"(Perishable Covered Within Pickup Window: {metrics['pct_perishable_within_pickup_window']:.1f}%)",
+        f"(Perishables Saved: {metrics['perishable_served_pct']:.1f}%, Spoiled: {metrics['perishable_spoiled_count']})",
         fontsize=12,
         fontweight="bold",
         pad=10,
@@ -140,8 +140,8 @@ def export_volunteer_stacked_chart(
 
     ax.set_title(
         "Assigned Orders vs. Capacity per Volunteer\n"
-        f"(Volunteer Utilization: {metrics['volunteer_utilization_rate']:.1f}%, "
-        f"Avg Load/Cap: {metrics['avg_capacity_utilization_pct']:.1f}%)",
+        f"(Slot Utilisation: {metrics['slot_utilisation'] * 100.0:.1f}%, "
+        f"Load Gini: {metrics['load_gini']:.3f})",
         fontsize=12,
         fontweight="bold",
         pad=10,

@@ -21,10 +21,14 @@ from app.engine.assignment import (
     SlotAssignmentResult,
     solve_slot_assignment,
 )
+from app.engine.evaluation import (
+    compute_evaluation_kpis,
+    compute_live_baseline_comparison,
+    run_evaluation_suite,
+)
 from app.engine.scenario import (
     ScenarioConfig,
     build_scenario,
-    is_feasible,
 )
 from app.engine.scoring import normalize_weights
 from app.schemas import (
@@ -33,6 +37,7 @@ from app.schemas import (
     AssignmentRequest,
     AssignmentsResponse,
     AvailabilityInterval,
+    BestBaselineComparison,
     ChosenVolunteerScore,
     MetricsResponse,
     OrderOut,
@@ -96,7 +101,11 @@ OPENAPI_TAGS = [
         "name": "assignments",
         "description": "Exact one-shot slot-based matching, scenario config, and runner-up explanations.",
     },
-    {"name": "metrics", "description": "Aggregated dispatch and utilization KPIs."},
+    {"name": "metrics", "description": "Non-vacuous operational KPIs and baseline deltas."},
+    {
+        "name": "evaluation",
+        "description": "Cached multi-seed baseline, sweep, supply sensitivity, and ablation evaluations.",
+    },
 ]
 
 app = FastAPI(
@@ -519,11 +528,10 @@ def explain_assignment(
     "/metrics",
     response_model=MetricsResponse,
     tags=["metrics"],
-    summary="Get dispatch and utilization KPIs",
+    summary="Get dispatch, spoilage, distance, and utilisation KPIs",
     description=(
-        "Computes dashboard KPIs over a cached assignment run (or latest run by default): "
-        "percent served, average distance score, perishable coverage within ready/spoilage "
-        "windows, volunteer utilization, and average capacity utilization."
+        "Computes non-vacuous operational KPIs for a cached assignment run (default = latest) "
+        "along with deltas against the best baseline policy on the same scenario."
     ),
 )
 def get_metrics(
@@ -532,88 +540,159 @@ def get_metrics(
     ),
 ) -> MetricsResponse:
     run = _get_or_init_run(run_id)
-    orders_df = run.orders_df
-    volunteers_df = run.volunteers_df
-    result = run.result
-
-    total_orders = int(len(orders_df))
-    total_volunteers = int(len(volunteers_df))
-    assigned_orders = len(result.assignments)
-    unassigned_orders = len(result.unassigned)
-
-    pct_orders_assigned = (
-        round(assigned_orders / total_orders * 100.0, 2) if total_orders > 0 else 0.0
+    kpis = compute_evaluation_kpis(
+        run.result, run.orders_df, run.volunteers_df, cfg=run.scenario_config
     )
-    avg_distance_score = (
-        round(sum(a.distance_score for a in result.assignments) / assigned_orders, 4)
-        if assigned_orders > 0
-        else 0.0
-    )
-
-    vol_lookup = {
-        int(row.volunteer_id): row for row in volunteers_df.itertuples(index=False)
+    live = _get_or_compute_live_baselines(run)
+    baseline_policies = {
+        name: metrics
+        for name, metrics in live["policies"].items()
+        if name != "slot_lsa"
     }
-    order_lookup = {
-        int(row.request_id): row for row in orders_df.itertuples(index=False)
-    }
-    assignment_by_req = {a.request_id: a for a in result.assignments}
 
-    perishable_orders = [row for row in orders_df.itertuples(index=False) if row.perishable]
-    if perishable_orders:
-        within_window_count = 0
-        for order in perishable_orders:
-            assigned = assignment_by_req.get(int(order.request_id))
-            if assigned is None:
-                continue
-            vol = vol_lookup.get(assigned.volunteer_id)
-            if vol is not None and is_feasible(
-                vol.availability,
-                int(vol.capacity),
-                (assigned.slot_start, assigned.slot_end),
-                order.ready_time,
-                order.spoil_deadline,
-                int(order.quantity),
-            ):
-                within_window_count += 1
-        pct_perishable_within_pickup = round(
-            within_window_count / len(perishable_orders) * 100.0, 2
+    headline_specs: list[tuple[str, bool]] = [
+        ("perishable_served_pct", True),
+        ("perishable_spoiled_count", False),
+        ("served_pct", True),
+        ("mean_volunteer_km", False),
+        ("slot_utilisation", True),
+        ("mean_freshness_at_pickup", True),
+    ]
+    best_baselines: dict[str, BestBaselineComparison] = {}
+    kpi_dict = kpis.to_dict()
+    for key, higher_is_better in headline_specs:
+        best_name = (max if higher_is_better else min)(
+            baseline_policies.keys(),
+            key=lambda name: float(baseline_policies[name][key]),
         )
-    else:
-        pct_perishable_within_pickup = 0.0
-
-    unique_vols_used = len({a.volunteer_id for a in result.assignments})
-    volunteer_utilization_rate = (
-        round(unique_vols_used / total_volunteers * 100.0, 2)
-        if total_volunteers > 0
-        else 0.0
-    )
-
-    if assigned_orders > 0:
-        cap_ratios = [
-            order_lookup[a.request_id].quantity / vol_lookup[a.volunteer_id].capacity
-            for a in result.assignments
-            if a.request_id in order_lookup and a.volunteer_id in vol_lookup
-        ]
-        avg_capacity_utilization_pct = (
-            round(sum(cap_ratios) / len(cap_ratios) * 100.0, 2) if cap_ratios else 0.0
+        best_val = float(baseline_policies[best_name][key])
+        ours_val = float(kpi_dict[key])
+        best_baselines[key] = BestBaselineComparison(
+            policy=best_name,
+            value=round(best_val, 4),
+            delta=round(ours_val - best_val, 4),
+            higher_is_better=higher_is_better,
         )
-    else:
-        avg_capacity_utilization_pct = 0.0
 
     return MetricsResponse(
         run_id=run.run_id,
         scenario_id=run.scenario_config.scenario_id,
         simulated=run.scenario_config.simulated,
-        pct_orders_assigned=pct_orders_assigned,
-        avg_distance_score=avg_distance_score,
-        pct_perishable_within_pickup_window=pct_perishable_within_pickup,
-        volunteer_utilization_rate=volunteer_utilization_rate,
-        avg_capacity_utilization_pct=avg_capacity_utilization_pct,
-        total_orders=total_orders,
-        total_volunteers=total_volunteers,
-        assigned_orders=assigned_orders,
-        unassigned_orders=unassigned_orders,
-        total_slots=result.total_slots,
-        solve_time_ms=result.solve_time_ms,
-        active_weights=result.weights,
+        served_pct=kpis.served_pct,
+        perishable_served_pct=kpis.perishable_served_pct,
+        perishable_spoiled_count=kpis.perishable_spoiled_count,
+        mean_freshness_at_pickup=kpis.mean_freshness_at_pickup,
+        mean_wait_min_perishable=kpis.mean_wait_min_perishable,
+        mean_wait_min_non_perishable=kpis.mean_wait_min_non_perishable,
+        mean_volunteer_km=kpis.mean_volunteer_km,
+        total_km=kpis.total_km,
+        slot_utilisation=kpis.slot_utilisation,
+        load_gini=kpis.load_gini,
+        total_orders=kpis.total_orders,
+        total_volunteers=kpis.total_volunteers,
+        assigned_orders=kpis.assigned_orders,
+        unassigned_orders=kpis.unassigned_orders,
+        total_slots=kpis.total_slots,
+        used_slots=kpis.used_slots,
+        available_slots=kpis.available_slots,
+        solve_time_ms=run.result.solve_time_ms,
+        active_weights=run.result.weights,
+        best_baselines=best_baselines,
     )
+
+
+def _get_or_compute_live_baselines(run: CachedRun) -> dict:
+    live_cache: dict[str, dict] = getattr(app.state, "live_baseline_cache", None)
+    if live_cache is None:
+        live_cache = {}
+        app.state.live_baseline_cache = live_cache
+    cached = live_cache.get(run.run_id)
+    if cached is not None:
+        return cached
+    live = compute_live_baseline_comparison(
+        run.orders_df,
+        run.volunteers_df,
+        cfg=run.scenario_config,
+        weights=run.result.weights,
+        proposed_result=run.result,
+        random_runs=30,
+    )
+    if len(live_cache) >= MAX_CACHED_RUNS:
+        live_cache.pop(next(iter(live_cache)))
+    live_cache[run.run_id] = live
+    return live
+
+
+def _get_evaluation_report() -> dict:
+    cached = getattr(app.state, "evaluation_report", None)
+    if cached is not None:
+        return cached
+    eval_path = cleaning.CLEAN_DATA_DIR / "evaluation.json"
+    if not eval_path.exists():
+        logger.warning(
+            "Cached evaluation JSON missing at %s; running evaluation suite now.",
+            eval_path,
+        )
+        orders_df, volunteers_df = _get_datasets()
+        report = run_evaluation_suite(orders_df, volunteers_df)
+        eval_path.parent.mkdir(parents=True, exist_ok=True)
+        eval_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    else:
+        report = json.loads(eval_path.read_text(encoding="utf-8"))
+    app.state.evaluation_report = report
+    return report
+
+
+@app.get(
+    "/evaluation/baselines",
+    tags=["evaluation"],
+    summary="Get 30-seed baseline comparison",
+    description="Returns cached mean and 95% Student's t confidence intervals for all 6 policies over 30 simulated scenario seeds.",
+)
+def get_evaluation_baselines() -> dict:
+    return _get_evaluation_report()["baselines"]
+
+
+@app.get(
+    "/evaluation/sweep",
+    tags=["evaluation"],
+    summary="Get urgency-weight trade-off sweep",
+    description="Returns cached urgency-weight sweep (0.0 to 1.0 in 0.1 steps) showing spoiled perishables vs mean volunteer km.",
+)
+def get_evaluation_sweep() -> dict:
+    return _get_evaluation_report()["sweep"]
+
+
+@app.get(
+    "/evaluation/supply",
+    tags=["evaluation"],
+    summary="Get slot-duration supply sensitivity",
+    description="Returns cached supply sensitivity across slot lengths {15, 20, 30, 45, 60} minutes per policy.",
+)
+def get_evaluation_supply() -> dict:
+    return _get_evaluation_report()["supply"]
+
+
+@app.get(
+    "/evaluation/ablation",
+    tags=["evaluation"],
+    summary="Get scoring weight ablation results",
+    description="Returns cached ablation results setting each scoring weight component to 0 in turn.",
+)
+def get_evaluation_ablation() -> dict:
+    return _get_evaluation_report()["ablation"]
+
+
+@app.get(
+    "/evaluation/live",
+    tags=["evaluation"],
+    summary="Get live single-run comparison across all 6 policies",
+    description="Computes or returns cached single-scenario KPIs for all 6 policies on the active or specified run_id.",
+)
+def get_evaluation_live(
+    run_id: str | None = Query(
+        None, description="Optional run_id from POST /assignments (defaults to latest run)."
+    ),
+) -> dict:
+    run = _get_or_init_run(run_id)
+    return _get_or_compute_live_baselines(run)
