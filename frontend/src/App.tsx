@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import {
   fetchAssignmentExplanation,
   fetchDashboardData,
@@ -6,19 +6,46 @@ import {
   recomputeAssignments,
   type DashboardData,
 } from "./api";
-import { AnalyticsCharts } from "./components/AnalyticsCharts";
-import { AssignmentExplainPanel } from "./components/AssignmentExplainPanel";
 import { DashboardGuide } from "./components/DashboardGuide";
-import { DispatchMap } from "./components/DispatchMap";
 import { DispatchTimeline } from "./components/DispatchTimeline";
-import { EvaluationSection } from "./components/EvaluationSection";
 import { KpiCards } from "./components/KpiCards";
+import { OrdersTable } from "./components/OrdersTable";
 import { WeightControls } from "./components/WeightControls";
 import type {
   EvaluationSuiteData,
   OrderExplanation,
   WeightsDict,
 } from "./types";
+
+const DispatchMap = lazy(() =>
+  import("./components/DispatchMap").then((m) => ({ default: m.DispatchMap }))
+);
+const AssignmentExplainPanel = lazy(() =>
+  import("./components/AssignmentExplainPanel").then((m) => ({
+    default: m.AssignmentExplainPanel,
+  }))
+);
+const EvaluationSection = lazy(() =>
+  import("./components/EvaluationSection").then((m) => ({
+    default: m.EvaluationSection,
+  }))
+);
+const AnalyticsCharts = lazy(() =>
+  import("./components/AnalyticsCharts").then((m) => ({
+    default: m.AnalyticsCharts,
+  }))
+);
+
+function SectionPlaceholder({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      className="rounded-lg border border-slate-200 bg-white p-6 text-xs text-slate-500 shadow-xs"
+    >
+      Loading {label}…
+    </div>
+  );
+}
 
 function DashboardSkeleton() {
   return (
@@ -294,27 +321,39 @@ export function App() {
                   : ""
               }
             >
-              <DispatchMap
-                orders={data.orders}
-                volunteers={data.volunteers}
-                assignments={data.assignments.assignments}
-                unassigned={data.assignments.unassigned}
-                selectedOrderId={selectedOrderId}
-                onSelectOrder={setSelectedOrderId}
-              />
+              <Suspense fallback={<SectionPlaceholder label="dispatch map" />}>
+                <DispatchMap
+                  orders={data.orders}
+                  volunteers={data.volunteers}
+                  assignments={data.assignments.assignments}
+                  unassigned={data.assignments.unassigned}
+                  selectedOrderId={selectedOrderId}
+                  onSelectOrder={setSelectedOrderId}
+                />
+              </Suspense>
 
               {selectedOrderId !== null && (
-                <AssignmentExplainPanel
-                  order={selectedOrder}
-                  explanation={explanation}
-                  loading={explainLoading}
-                  error={explainError}
-                  onSelectOrder={setSelectedOrderId}
-                  onRetry={() => setExplainNonce((n) => n + 1)}
-                  onClose={() => setSelectedOrderId(null)}
-                />
+                <Suspense fallback={<SectionPlaceholder label="order explanation" />}>
+                  <AssignmentExplainPanel
+                    order={selectedOrder}
+                    explanation={explanation}
+                    loading={explainLoading}
+                    error={explainError}
+                    onSelectOrder={setSelectedOrderId}
+                    onRetry={() => setExplainNonce((n) => n + 1)}
+                    onClose={() => setSelectedOrderId(null)}
+                  />
+                </Suspense>
               )}
             </div>
+
+            <OrdersTable
+              orders={data.orders}
+              assignments={data.assignments.assignments}
+              unassigned={data.assignments.unassigned}
+              selectedOrderId={selectedOrderId}
+              onSelectOrder={setSelectedOrderId}
+            />
 
             <DispatchTimeline
               volunteers={data.volunteers}
@@ -325,18 +364,22 @@ export function App() {
               onSelectOrder={setSelectedOrderId}
             />
 
-            <EvaluationSection
-              evaluation={evaluation}
-              loading={evalLoading}
-              error={evalError}
-              metrics={data.metrics}
-            />
+            <Suspense fallback={<SectionPlaceholder label="evaluation charts" />}>
+              <EvaluationSection
+                evaluation={evaluation}
+                loading={evalLoading}
+                error={evalError}
+                metrics={data.metrics}
+              />
+            </Suspense>
 
-            <AnalyticsCharts
-              orders={data.orders}
-              volunteers={data.volunteers}
-              assignments={data.assignments.assignments}
-            />
+            <Suspense fallback={<SectionPlaceholder label="analytics charts" />}>
+              <AnalyticsCharts
+                orders={data.orders}
+                volunteers={data.volunteers}
+                assignments={data.assignments.assignments}
+              />
+            </Suspense>
           </>
         )}
       </main>

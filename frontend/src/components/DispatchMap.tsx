@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import type {
   AssignmentOut,
   OrderOut,
@@ -51,12 +52,6 @@ export function DispatchMap({
     () => new Map(orders.map((o) => [o.request_id, o])),
     [orders]
   );
-
-  useEffect(() => {
-    if (typeof HTMLInputElement !== "undefined" && !("switch" in HTMLInputElement.prototype)) {
-      void import("input-switch-polyfill");
-    }
-  }, []);
 
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) {
@@ -237,19 +232,29 @@ export function DispatchMap({
           </p>
         </div>
 
-        <label
-          htmlFor={switchId}
-          className="inline-flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800"
+        <button
+          id={switchId}
+          type="button"
+          role="switch"
+          aria-checked={showLines}
+          aria-label={`Show assignment lines (${assignments.length})`}
+          onClick={() => setShowLines((prev) => !prev)}
+          className="inline-flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
         >
-          <input
-            id={switchId}
-            type="checkbox"
-            checked={showLines}
-            onChange={(e) => setShowLines(e.target.checked)}
-            {...({ switch: "" } as Record<string, unknown>)}
-          />
+          <span
+            aria-hidden="true"
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+              showLines ? "bg-blue-600" : "bg-slate-300"
+            }`}
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                showLines ? "translate-x-4.5" : "translate-x-1"
+              }`}
+            />
+          </span>
           <span>Show assignment lines ({assignments.length})</span>
-        </label>
+        </button>
       </div>
 
       <div

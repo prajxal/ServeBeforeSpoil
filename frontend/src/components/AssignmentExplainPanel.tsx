@@ -115,7 +115,7 @@ export function AssignmentExplainPanel({
           type="button"
           onClick={onClose}
           aria-label="Close explanation panel"
-          className="min-h-8 min-w-8 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
+          className="min-h-8 min-w-8 shrink-0 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-600"
         >
           Close
         </button>
@@ -176,7 +176,7 @@ export function AssignmentExplainPanel({
           {explanation.status === "assigned" && explanation.chosen && (
             <>
               <figure>
-                <figcaption className="mb-1 flex items-baseline justify-between text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <figcaption className="mb-1 flex flex-wrap items-baseline justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
                   <span>Weighted Component Contributions</span>
                   <span className="tabular-nums text-slate-900">
                     Chosen Total: {explanation.chosen.total_score.toFixed(3)}
