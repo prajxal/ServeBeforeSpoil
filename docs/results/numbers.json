@@ -1,0 +1,7162 @@
+{
+  "ablation.full_default.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 71.2766
+  },
+  "ablation.full_default.perishable_spoiled_count": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 18
+  },
+  "ablation.no_capacity.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 62.6436
+  },
+  "ablation.no_capacity.perishable_spoiled_count": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 12
+  },
+  "ablation.no_distance.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 155.936
+  },
+  "ablation.no_distance.perishable_spoiled_count": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 16
+  },
+  "ablation.no_freshness.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 71.3572
+  },
+  "ablation.no_freshness.perishable_spoiled_count": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 9
+  },
+  "ablation.no_urgency.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 69.9212
+  },
+  "ablation.no_urgency.perishable_spoiled_count": {
+    "provenance": {
+      "experiment": "weight_ablation",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 41
+  },
+  "baseline.edf.load_gini.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0031
+  },
+  "baseline.edf.load_gini.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0743
+  },
+  "baseline.edf.mean_freshness_at_pickup.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0031
+  },
+  "baseline.edf.mean_freshness_at_pickup.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.9419
+  },
+  "baseline.edf.mean_volunteer_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.8575
+  },
+  "baseline.edf.mean_volunteer_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 100.4039
+  },
+  "baseline.edf.mean_wait_min_non_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 2.9437
+  },
+  "baseline.edf.mean_wait_min_non_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 104.1157
+  },
+  "baseline.edf.mean_wait_min_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.3956
+  },
+  "baseline.edf.mean_wait_min_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 7.3257
+  },
+  "baseline.edf.perishable_served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.1796
+  },
+  "baseline.edf.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 89.2873
+  },
+  "baseline.edf.perishable_spoiled_count.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.0504
+  },
+  "baseline.edf.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 9.5333
+  },
+  "baseline.edf.served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.2201
+  },
+  "baseline.edf.served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 65.8
+  },
+  "baseline.edf.slot_utilisation.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0033
+  },
+  "baseline.edf.slot_utilisation.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.991
+  },
+  "baseline.edf.total_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 42.8757
+  },
+  "baseline.edf.total_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 5020.1963
+  },
+  "baseline.fifo.load_gini.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0031
+  },
+  "baseline.fifo.load_gini.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0743
+  },
+  "baseline.fifo.mean_freshness_at_pickup.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0102
+  },
+  "baseline.fifo.mean_freshness_at_pickup.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.8464
+  },
+  "baseline.fifo.mean_volunteer_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.7259
+  },
+  "baseline.fifo.mean_volunteer_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 100.4917
+  },
+  "baseline.fifo.mean_wait_min_non_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.2153
+  },
+  "baseline.fifo.mean_wait_min_non_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 32.6577
+  },
+  "baseline.fifo.mean_wait_min_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.744
+  },
+  "baseline.fifo.mean_wait_min_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 21.953
+  },
+  "baseline.fifo.perishable_served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.1838
+  },
+  "baseline.fifo.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 51.9113
+  },
+  "baseline.fifo.perishable_spoiled_count.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.0534
+  },
+  "baseline.fifo.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 42.8
+  },
+  "baseline.fifo.served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.2201
+  },
+  "baseline.fifo.served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 65.8
+  },
+  "baseline.fifo.slot_utilisation.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0033
+  },
+  "baseline.fifo.slot_utilisation.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.991
+  },
+  "baseline.fifo.total_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 36.2943
+  },
+  "baseline.fifo.total_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 5024.584
+  },
+  "baseline.nearest_greedy.load_gini.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0031
+  },
+  "baseline.nearest_greedy.load_gini.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0743
+  },
+  "baseline.nearest_greedy.mean_freshness_at_pickup.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0092
+  },
+  "baseline.nearest_greedy.mean_freshness_at_pickup.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.8345
+  },
+  "baseline.nearest_greedy.mean_volunteer_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.6301
+  },
+  "baseline.nearest_greedy.mean_volunteer_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 62.5343
+  },
+  "baseline.nearest_greedy.mean_wait_min_non_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.6998
+  },
+  "baseline.nearest_greedy.mean_wait_min_non_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 49.335
+  },
+  "baseline.nearest_greedy.mean_wait_min_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.6171
+  },
+  "baseline.nearest_greedy.mean_wait_min_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 24.184
+  },
+  "baseline.nearest_greedy.perishable_served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.797
+  },
+  "baseline.nearest_greedy.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 52.8837
+  },
+  "baseline.nearest_greedy.perishable_spoiled_count.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.5991
+  },
+  "baseline.nearest_greedy.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 41.9333
+  },
+  "baseline.nearest_greedy.served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.2201
+  },
+  "baseline.nearest_greedy.served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 65.8
+  },
+  "baseline.nearest_greedy.slot_utilisation.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0033
+  },
+  "baseline.nearest_greedy.slot_utilisation.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.991
+  },
+  "baseline.nearest_greedy.total_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 31.5048
+  },
+  "baseline.nearest_greedy.total_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 3126.716
+  },
+  "baseline.random.load_gini.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0031
+  },
+  "baseline.random.load_gini.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0743
+  },
+  "baseline.random.mean_freshness_at_pickup.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0121
+  },
+  "baseline.random.mean_freshness_at_pickup.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.7531
+  },
+  "baseline.random.mean_volunteer_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.9423
+  },
+  "baseline.random.mean_volunteer_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 156.5386
+  },
+  "baseline.random.mean_wait_min_non_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.8156
+  },
+  "baseline.random.mean_wait_min_non_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 62.464
+  },
+  "baseline.random.mean_wait_min_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 2.1396
+  },
+  "baseline.random.mean_wait_min_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 36.0647
+  },
+  "baseline.random.perishable_served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.8437
+  },
+  "baseline.random.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 54.9817
+  },
+  "baseline.random.perishable_spoiled_count.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.6407
+  },
+  "baseline.random.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 40.0667
+  },
+  "baseline.random.served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.2201
+  },
+  "baseline.random.served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 65.8
+  },
+  "baseline.random.slot_utilisation.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0033
+  },
+  "baseline.random.slot_utilisation.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.991
+  },
+  "baseline.random.total_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 47.1129
+  },
+  "baseline.random.total_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 7826.9317
+  },
+  "baseline.rounds_hungarian.load_gini.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0031
+  },
+  "baseline.rounds_hungarian.load_gini.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0743
+  },
+  "baseline.rounds_hungarian.mean_freshness_at_pickup.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0028
+  },
+  "baseline.rounds_hungarian.mean_freshness_at_pickup.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.9516
+  },
+  "baseline.rounds_hungarian.mean_volunteer_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.5626
+  },
+  "baseline.rounds_hungarian.mean_volunteer_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 74.1693
+  },
+  "baseline.rounds_hungarian.mean_wait_min_non_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.4574
+  },
+  "baseline.rounds_hungarian.mean_wait_min_non_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 41.6503
+  },
+  "baseline.rounds_hungarian.mean_wait_min_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.3306
+  },
+  "baseline.rounds_hungarian.mean_wait_min_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 6.1657
+  },
+  "baseline.rounds_hungarian.perishable_served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.2449
+  },
+  "baseline.rounds_hungarian.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 67.678
+  },
+  "baseline.rounds_hungarian.perishable_spoiled_count.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.1081
+  },
+  "baseline.rounds_hungarian.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 28.7667
+  },
+  "baseline.rounds_hungarian.served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.2201
+  },
+  "baseline.rounds_hungarian.served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 65.8
+  },
+  "baseline.rounds_hungarian.slot_utilisation.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0033
+  },
+  "baseline.rounds_hungarian.slot_utilisation.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.991
+  },
+  "baseline.rounds_hungarian.total_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 28.1279
+  },
+  "baseline.rounds_hungarian.total_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 3708.463
+  },
+  "baseline.slot_lsa.load_gini.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0031
+  },
+  "baseline.slot_lsa.load_gini.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0743
+  },
+  "baseline.slot_lsa.mean_freshness_at_pickup.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0027
+  },
+  "baseline.slot_lsa.mean_freshness_at_pickup.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.9499
+  },
+  "baseline.slot_lsa.mean_volunteer_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.5094
+  },
+  "baseline.slot_lsa.mean_volunteer_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 70.4475
+  },
+  "baseline.slot_lsa.mean_wait_min_non_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.8714
+  },
+  "baseline.slot_lsa.mean_wait_min_non_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 48.234
+  },
+  "baseline.slot_lsa.mean_wait_min_perishable.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.3361
+  },
+  "baseline.slot_lsa.mean_wait_min_perishable.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 6.4147
+  },
+  "baseline.slot_lsa.perishable_served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.9948
+  },
+  "baseline.slot_lsa.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 79.8133
+  },
+  "baseline.slot_lsa.perishable_spoiled_count.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.8852
+  },
+  "baseline.slot_lsa.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 17.9667
+  },
+  "baseline.slot_lsa.served_pct.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.2201
+  },
+  "baseline.slot_lsa.served_pct.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 65.8
+  },
+  "baseline.slot_lsa.slot_utilisation.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.0033
+  },
+  "baseline.slot_lsa.slot_utilisation.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.991
+  },
+  "baseline.slot_lsa.total_km.ci_half_width": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 25.468
+  },
+  "baseline.slot_lsa.total_km.mean": {
+    "provenance": {
+      "experiment": "baseline_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 3522.3747
+  },
+  "dataset.orders.non_perishable_count": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "raw_clean",
+      "seeds": []
+    },
+    "value": 411
+  },
+  "dataset.orders.perishable_count": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "raw_clean",
+      "seeds": []
+    },
+    "value": 89
+  },
+  "dataset.orders.perishable_pct": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "raw_clean",
+      "seeds": []
+    },
+    "value": 17.8
+  },
+  "dataset.orders.quantity_mean": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "raw_clean",
+      "seeds": []
+    },
+    "value": 2.07
+  },
+  "dataset.orders.quantity_total": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "raw_clean",
+      "seeds": []
+    },
+    "value": 1036
+  },
+  "dataset.orders.total": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "raw_clean",
+      "seeds": []
+    },
+    "value": 500
+  },
+  "dataset.volunteers.available_slots_30m": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": []
+    },
+    "value": 332
+  },
+  "dataset.volunteers.capacity_mean": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "raw_clean",
+      "seeds": []
+    },
+    "value": 3.84
+  },
+  "dataset.volunteers.capacity_total": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "raw_clean",
+      "seeds": []
+    },
+    "value": 192
+  },
+  "dataset.volunteers.total": {
+    "provenance": {
+      "experiment": "dataset_description",
+      "git_commit": "7a41ab9",
+      "scenario_id": "raw_clean",
+      "seeds": []
+    },
+    "value": 50
+  },
+  "default_run.assigned_orders": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 329
+  },
+  "default_run.feasible_edges": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 82204
+  },
+  "default_run.load_gini": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0.0747
+  },
+  "default_run.mean_freshness_at_pickup": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0.9495
+  },
+  "default_run.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 71.2766
+  },
+  "default_run.mean_wait_min_non_perishable": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 45.81
+  },
+  "default_run.mean_wait_min_perishable": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 6.55
+  },
+  "default_run.perishable_served_pct": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 79.78
+  },
+  "default_run.perishable_spoiled_count": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 18
+  },
+  "default_run.served_pct": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 65.8
+  },
+  "default_run.slot_utilisation": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0.991
+  },
+  "default_run.total_km": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 3563.83
+  },
+  "default_run.total_slots": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 16
+  },
+  "default_run.unassigned_orders": {
+    "provenance": {
+      "experiment": "default_single_run",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 171
+  },
+  "hourly.h09.ready_perishables": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 17
+  },
+  "hourly.h09.slot_lsa_served": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 14
+  },
+  "hourly.h10.ready_perishables": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 16
+  },
+  "hourly.h10.slot_lsa_served": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 15
+  },
+  "hourly.h11.ready_perishables": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 16
+  },
+  "hourly.h11.slot_lsa_served": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 12
+  },
+  "hourly.h12.ready_perishables": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 12
+  },
+  "hourly.h12.slot_lsa_served": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 11
+  },
+  "hourly.h13.ready_perishables": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 13
+  },
+  "hourly.h13.slot_lsa_served": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 10
+  },
+  "hourly.h14.ready_perishables": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 12
+  },
+  "hourly.h14.slot_lsa_served": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 8
+  },
+  "hourly.h15.ready_perishables": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 3
+  },
+  "hourly.h15.slot_lsa_served": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 1
+  },
+  "hourly.h16.ready_perishables": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0
+  },
+  "hourly.h16.slot_lsa_served": {
+    "provenance": {
+      "experiment": "hourly_perishables",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0
+  },
+  "paired_lsa_vs_edf.mean_freshness_at_pickup.cohen_dz": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.9217
+  },
+  "paired_lsa_vs_edf.mean_freshness_at_pickup.mean_diff": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.008
+  },
+  "paired_lsa_vs_edf.mean_freshness_at_pickup.p_value": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 5.587935e-09
+  },
+  "paired_lsa_vs_edf.mean_freshness_at_pickup.rank_biserial_r": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.9914
+  },
+  "paired_lsa_vs_edf.mean_volunteer_km.cohen_dz": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": -13.3715
+  },
+  "paired_lsa_vs_edf.mean_volunteer_km.mean_diff": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": -29.9564
+  },
+  "paired_lsa_vs_edf.mean_volunteer_km.p_value": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.862645e-09
+  },
+  "paired_lsa_vs_edf.mean_volunteer_km.rank_biserial_r": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": -1.0
+  },
+  "paired_lsa_vs_edf.mean_wait_min_perishable.cohen_dz": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": -1.3119
+  },
+  "paired_lsa_vs_edf.mean_wait_min_perishable.mean_diff": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": -0.911
+  },
+  "paired_lsa_vs_edf.mean_wait_min_perishable.p_value": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.303852e-07
+  },
+  "paired_lsa_vs_edf.mean_wait_min_perishable.rank_biserial_r": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": -0.9484
+  },
+  "paired_lsa_vs_edf.perishable_served_pct.cohen_dz": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": -2.4873
+  },
+  "paired_lsa_vs_edf.perishable_served_pct.mean_diff": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": -9.474
+  },
+  "paired_lsa_vs_edf.perishable_served_pct.p_value": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.862645e-09
+  },
+  "paired_lsa_vs_edf.perishable_served_pct.rank_biserial_r": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": -1.0
+  },
+  "paired_lsa_vs_edf.perishable_spoiled_count.cohen_dz": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 2.4874
+  },
+  "paired_lsa_vs_edf.perishable_spoiled_count.mean_diff": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 8.4333
+  },
+  "paired_lsa_vs_edf.perishable_spoiled_count.p_value": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.862645e-09
+  },
+  "paired_lsa_vs_edf.perishable_spoiled_count.rank_biserial_r": {
+    "provenance": {
+      "experiment": "paired_comparison",
+      "git_commit": "7a41ab9",
+      "scenario_id": "multi_seed_30",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 1.0
+  },
+  "scalability.n1000.feasible_edges": {
+    "provenance": {
+      "experiment": "scalability_synthetic",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 328852
+  },
+  "scalability.n1000.served_orders": {
+    "provenance": {
+      "experiment": "scalability_synthetic",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 656
+  },
+  "scalability.n2000.feasible_edges": {
+    "provenance": {
+      "experiment": "scalability_synthetic",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 1320848
+  },
+  "scalability.n2000.served_orders": {
+    "provenance": {
+      "experiment": "scalability_synthetic",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 1317
+  },
+  "scalability.n500.feasible_edges": {
+    "provenance": {
+      "experiment": "scalability_synthetic",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 82204
+  },
+  "scalability.n500.served_orders": {
+    "provenance": {
+      "experiment": "scalability_synthetic",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 329
+  },
+  "scalability.n5000.feasible_edges": {
+    "provenance": {
+      "experiment": "scalability_synthetic",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 8289640
+  },
+  "scalability.n5000.served_orders": {
+    "provenance": {
+      "experiment": "scalability_synthetic",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 3281
+  },
+  "shelf_life.x0_5.edf.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x0_5",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 99.3267
+  },
+  "shelf_life.x0_5.edf.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x0_5",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 0.6
+  },
+  "shelf_life.x0_5.slot_lsa.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x0_5",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 84.6067
+  },
+  "shelf_life.x0_5.slot_lsa.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x0_5",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 13.7
+  },
+  "shelf_life.x1_0.edf.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x1_0",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 89.2873
+  },
+  "shelf_life.x1_0.edf.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x1_0",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 9.5333
+  },
+  "shelf_life.x1_0.slot_lsa.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x1_0",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 79.8133
+  },
+  "shelf_life.x1_0.slot_lsa.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x1_0",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 17.9667
+  },
+  "shelf_life.x1_5.edf.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x1_5",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 78.2403
+  },
+  "shelf_life.x1_5.edf.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x1_5",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 19.3667
+  },
+  "shelf_life.x1_5.slot_lsa.perishable_served_pct.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x1_5",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 75.5803
+  },
+  "shelf_life.x1_5.slot_lsa.perishable_spoiled_count.mean": {
+    "provenance": {
+      "experiment": "shelf_life_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "shelf_x1_5",
+      "seeds": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ]
+    },
+    "value": 21.7333
+  },
+  "supply.15m.edf.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_15m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 100.0
+  },
+  "supply.15m.edf.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_15m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 100.0
+  },
+  "supply.15m.slot_lsa.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_15m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 100.0
+  },
+  "supply.15m.slot_lsa.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_15m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 100.0
+  },
+  "supply.20m.edf.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_20m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 95.51
+  },
+  "supply.20m.edf.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_20m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 94.0
+  },
+  "supply.20m.slot_lsa.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_20m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 100.0
+  },
+  "supply.20m.slot_lsa.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_20m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 94.0
+  },
+  "supply.30m.edf.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_30m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 91.01
+  },
+  "supply.30m.edf.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_30m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 65.8
+  },
+  "supply.30m.slot_lsa.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_30m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 79.78
+  },
+  "supply.30m.slot_lsa.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_30m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 65.8
+  },
+  "supply.45m.edf.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_45m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 91.01
+  },
+  "supply.45m.edf.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_45m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 40.2
+  },
+  "supply.45m.slot_lsa.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_45m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 50.56
+  },
+  "supply.45m.slot_lsa.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_45m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 40.2
+  },
+  "supply.60m.edf.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_60m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 84.27
+  },
+  "supply.60m.edf.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_60m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 32.6
+  },
+  "supply.60m.slot_lsa.perishable_served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_60m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 42.7
+  },
+  "supply.60m.slot_lsa.served_pct": {
+    "provenance": {
+      "experiment": "supply_sensitivity",
+      "git_commit": "7a41ab9",
+      "scenario_id": "slot_60m",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 32.6
+  },
+  "sweep.w0.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 69.9212
+  },
+  "sweep.w0.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 41
+  },
+  "sweep.w1.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 70.702
+  },
+  "sweep.w1.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 29
+  },
+  "sweep.w10.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 157.6358
+  },
+  "sweep.w10.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0
+  },
+  "sweep.w2.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 71.2766
+  },
+  "sweep.w2.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 18
+  },
+  "sweep.w3.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 73.13
+  },
+  "sweep.w3.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 6
+  },
+  "sweep.w4.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 73.8636
+  },
+  "sweep.w4.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 1
+  },
+  "sweep.w5.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 74.0356
+  },
+  "sweep.w5.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0
+  },
+  "sweep.w6.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 74.0356
+  },
+  "sweep.w6.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0
+  },
+  "sweep.w7.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 74.0356
+  },
+  "sweep.w7.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0
+  },
+  "sweep.w8.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 74.0356
+  },
+  "sweep.w8.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0
+  },
+  "sweep.w9.mean_volunteer_km": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 74.0356
+  },
+  "sweep.w9.spoiled": {
+    "provenance": {
+      "experiment": "urgency_sweep",
+      "git_commit": "7a41ab9",
+      "scenario_id": "dbd8c181607a",
+      "seeds": [
+        42
+      ]
+    },
+    "value": 0
+  }
+}

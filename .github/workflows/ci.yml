@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Install backend dev dependencies
+        working-directory: backend
+        run: pip install -r requirements-dev.txt
+
+      - name: Verify raw dataset checksums
+        working-directory: backend
+        run: python data/raw/fetch_data.py --verify-only
+
+      - name: Run pytest
+        working-directory: backend
+        run: pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend unit tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Type-check and build frontend
+        working-directory: frontend
+        run: npm run build
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Playwright for smoke test
+        working-directory: frontend
+        run: npm ci && npx playwright install chromium
+
+      - name: Build and start services
+        run: docker compose up -d --build
+
+      - name: Wait for backend health and verify endpoints
+        run: |
+          python3 - <<'EOF'
+          import json
+          import time
+          import urllib.request
+
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=2) as resp:
+                      if resp.status == 200:
+                          break
+              except Exception:
+                  time.sleep(2)
+          else:
+              raise RuntimeError("Backend /health did not become ready in time")
+
+          with urllib.request.urlopen("http://127.0.0.1:8000/orders?page=1&page_size=500", timeout=10) as resp:
+              assert resp.status == 200
+              orders = json.loads(resp.read().decode("utf-8"))
+              assert orders["total"] == 500, f"Expected 500 orders, got {orders['total']}"
+
+          with urllib.request.urlopen("http://127.0.0.1:3000/", timeout=10) as resp:
+              assert resp.status == 200
+
+          with urllib.request.urlopen("http://127.0.0.1:3000/api/orders?page=1&page_size=10", timeout=10) as resp:
+              assert resp.status == 200
+              proxied = json.loads(resp.read().decode("utf-8"))
+              assert proxied["total"] == 500
+          print("Docker compose smoke check passed.")
+          EOF
+
+      - name: Run Playwright e2e smoke test against docker compose
+        working-directory: frontend
+        run: PLAYWRIGHT_BASE_URL=http://127.0.0.1:3000 npx playwright test --browser=chromium
+
+      - name: Tear down services
+        if: always()
+        run: docker compose down -v

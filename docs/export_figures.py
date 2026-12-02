@@ -71,7 +71,7 @@ def export_score_histogram(
     ax.axvline(mean_score, color="#dc2626", linestyle="--", linewidth=1.6, label=f"Mean = {mean_score:.3f}")
     ax.set_title(
         "Assignment Total Score Distribution\n"
-        f"(Assigned: {metrics['pct_orders_assigned']:.1f}%, Avg Distance Score: {metrics['avg_distance_score']:.3f})",
+        f"(Served: {metrics['served_pct']:.1f}%, Mean Vol km: {metrics['mean_volunteer_km']:.2f})",
         fontsize=12,
         fontweight="bold",
         pad=10,
@@ -111,7 +111,7 @@ def export_perishability_chart(
     ax.set_ylim(0, max(counts) * 1.18)
     ax.set_title(
         "Order Counts by Perishability\n"
-        f"(Perishable Covered Within Pickup Window: {metrics['pct_perishable_within_pickup_window']:.1f}%)",
+        f"(Perishables Saved: {metrics['perishable_served_pct']:.1f}%, Spoiled: {metrics['perishable_spoiled_count']})",
         fontsize=12,
         fontweight="bold",
         pad=10,
@@ -140,8 +140,8 @@ def export_volunteer_stacked_chart(
 
     ax.set_title(
         "Assigned Orders vs. Capacity per Volunteer\n"
-        f"(Volunteer Utilization: {metrics['volunteer_utilization_rate']:.1f}%, "
-        f"Avg Load/Cap: {metrics['avg_capacity_utilization_pct']:.1f}%)",
+        f"(Slot Utilisation: {metrics['slot_utilisation'] * 100.0:.1f}%, "
+        f"Load Gini: {metrics['load_gini']:.3f})",
         fontsize=12,
         fontweight="bold",
         pad=10,
@@ -162,7 +162,7 @@ def export_explainability_panel(
     explain: dict, order: dict, out_dir: Path
 ) -> list[Path]:
     chosen = explain["chosen"]
-    runner_ups = explain["runner_ups"]
+    alternatives = explain["alternatives"][:2]
 
     fig = plt.figure(figsize=(11.5, 6.2))
     fig.subplots_adjust(top=0.82)
@@ -170,10 +170,10 @@ def export_explainability_panel(
 
     fig.suptitle(
         f"Match Explanation: Order #{explain['request_id']}  |  "
-        f"Assigned to Volunteer V{chosen['volunteer_id']} (Round {explain['round_number']})\n"
+        f"Assigned to Volunteer V{chosen['volunteer_id']} (Slot {chosen['slot_start'][:5]}, Wave {chosen['wave']})\n"
         f"Quantity: {order['quantity']}  •  "
         f"{'Perishable' if order['perishable'] else 'Non-Perishable'}  •  "
-        f"Distance to Pickup: {chosen['distance_km']:.2f} km  •  "
+        f"Route Distance: {chosen['distance_km']:.2f} km  •  "
         f"Composite Total Score: {chosen['total_score']:.3f}",
         fontsize=11.5,
         fontweight="bold",
@@ -182,11 +182,11 @@ def export_explainability_panel(
 
     # Top-left: Chosen volunteer component horizontal bar chart
     ax_bar = fig.add_subplot(gs[:, 0])
-    comp_names = ["Order Urgency", "Capacity Match", "Time-Window Fit", "Proximity (Distance)"]
+    comp_names = ["Order Urgency", "Capacity Match", "Freshness", "Proximity (Distance)"]
     comp_vals = [
         chosen["urgency_score"],
         chosen["capacity_score"],
-        chosen["time_fit_score"],
+        chosen["freshness_score"],
         chosen["distance_score"],
     ]
     comp_colors = ["#d97706", "#7c3aed", "#059669", "#2563eb"]
@@ -204,14 +204,14 @@ def export_explainability_panel(
     ax_tbl.set_title("Side-by-Side Candidate Comparison", fontsize=10.5, fontweight="bold", pad=6)
 
     col_labels = ["Metric", f"Chosen (V{chosen['volunteer_id']})"] + [
-        f"#{ru['rank']} (V{ru['volunteer_id']})" for ru in runner_ups
+        f"#{alt['rank']} (V{alt['volunteer_id']})" for alt in alternatives
     ]
     rows = [
-        ["Total Score", f"{chosen['total_score']:.3f}"] + [f"{ru['total_score']:.3f}" for ru in runner_ups],
-        ["Proximity", f"{chosen['distance_score']:.3f}"] + [f"{ru['distance_score']:.3f}" for ru in runner_ups],
-        ["Time Fit", f"{chosen['time_fit_score']:.3f}"] + [f"{ru['time_fit_score']:.3f}" for ru in runner_ups],
-        ["Capacity", f"{chosen['capacity_score']:.3f}"] + [f"{ru['capacity_score']:.3f}" for ru in runner_ups],
-        ["Urgency", f"{chosen['urgency_score']:.3f}"] + [f"{ru['urgency_score']:.3f}" for ru in runner_ups],
+        ["Total Score", f"{chosen['total_score']:.3f}"] + [f"{alt['total_score']:.3f}" for alt in alternatives],
+        ["Proximity", f"{chosen['distance_score']:.3f}"] + [f"{alt['distance_score']:.3f}" for alt in alternatives],
+        ["Freshness", f"{chosen['freshness_score']:.3f}"] + [f"{alt['freshness_score']:.3f}" for alt in alternatives],
+        ["Capacity", f"{chosen['capacity_score']:.3f}"] + [f"{alt['capacity_score']:.3f}" for alt in alternatives],
+        ["Urgency", f"{chosen['urgency_score']:.3f}"] + [f"{alt['urgency_score']:.3f}" for alt in alternatives],
     ]
     table = ax_tbl.table(cellText=rows, colLabels=col_labels, loc="center", cellLoc="center")
     table.auto_set_font_size(False)
@@ -226,18 +226,16 @@ def export_explainability_panel(
             cell.set_facecolor("#eff6ff")
             cell.set_text_props(weight="bold")
 
-    # Bottom-right: Natural-language runner-up explanations
+    # Bottom-right: Deterministic counterfactual summary
     ax_txt = fig.add_subplot(gs[1, 1])
     ax_txt.axis("off")
-    ax_txt.set_title("Why Not the Runner-Ups?", fontsize=10.5, fontweight="bold", loc="left", pad=6)
+    ax_txt.set_title("Counterfactual Opportunity Cost Summary", fontsize=10.5, fontweight="bold", loc="left", pad=6)
 
-    wrapped_blocks = [
-        textwrap.fill(f"• {ru['reason']}", width=66) for ru in runner_ups
-    ]
+    wrapped = textwrap.fill(explain["summary"], width=66)
     ax_txt.text(
         0.0,
         0.88,
-        "\n\n".join(wrapped_blocks),
+        wrapped,
         va="top",
         ha="left",
         fontsize=9.2,
@@ -289,15 +287,15 @@ def main() -> None:
         order_by_id = {o["request_id"]: o for o in orders}
         target_order_id = args.order_id
         if target_order_id is None:
-            perishable_r1 = next(
+            perishable_w1 = next(
                 (
                     a["request_id"]
                     for a in assignments
-                    if a["round_number"] == 1 and order_by_id[a["request_id"]]["perishable"]
+                    if a["wave"] == 1 and order_by_id[a["request_id"]]["perishable"]
                 ),
                 assignments[0]["request_id"],
             )
-            target_order_id = perishable_r1
+            target_order_id = perishable_w1
 
         explain = client.get_json(f"/assignments/{target_order_id}/explain")
     finally:

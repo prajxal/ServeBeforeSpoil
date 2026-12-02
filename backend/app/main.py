@@ -1,56 +1,125 @@
-"""FastAPI entrypoint exposing cleaned data, optimal assignments, explanations, and KPIs."""
+"""FastAPI entrypoint exposing cleaned data, exact slot assignments, explanations, and KPIs."""
 
 from __future__ import annotations
 
-import datetime as dt
+import hashlib
+import json
+import logging
 import os
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass
 
 import pandas as pd
 from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.engine import cleaning
 from app.engine.assignment import (
-    AssignmentRecord,
-    AssignmentResult,
     RunnerUpCandidate,
-    solve_assignments,
+    SlotAssignmentRecord,
+    SlotAssignmentResult,
+    solve_slot_assignment,
 )
-from app.engine.cleaning import load_clean_data
-from app.engine.scoring import normalize_weights
+from app.engine.evaluation import (
+    compute_evaluation_kpis,
+    compute_live_baseline_comparison,
+    run_evaluation_suite,
+)
+from app.engine.explain import OrderExplanationData, build_order_explanation
+from app.engine.scenario import (
+    ScenarioConfig,
+    build_scenario,
+)
+from app.engine.scoring import SlotScoreMatrix, compute_slot_score_matrix, normalize_weights
 from app.schemas import (
-    AssignmentExplanationResponse,
+    AlternativeExplanationOut,
     AssignmentOut,
     AssignmentRequest,
     AssignmentsResponse,
     AvailabilityInterval,
-    ChosenVolunteerScore,
+    BestBaselineComparison,
+    ChosenExplanationOut,
+    ComponentContributionsOut,
+    CounterfactualImpactOut,
+    DisplacingOrderOut,
     MetricsResponse,
+    OrderExplanation,
     OrderOut,
     PaginatedOrdersResponse,
     PaginatedVolunteersResponse,
-    RunnerUpExplanation,
     RunnerUpSummary,
+    ScenarioConfigOut,
+    UnassignedOrderOut,
     VolunteerOut,
 )
 
+logger = logging.getLogger(__name__)
+MAX_CACHED_RUNS = 32
+
+
+@dataclass(frozen=True)
+class CachedRun:
+    """Immutable snapshot of one solved scenario run stored in the bounded LRU cache."""
+
+    run_id: str
+    scenario_config: ScenarioConfig
+    orders_df: pd.DataFrame
+    volunteers_df: pd.DataFrame
+    result: SlotAssignmentResult
+
+
+class RunCache:
+    """Thread-safe bounded LRU cache (last 32 runs) guarded by a lock."""
+
+    def __init__(self, maxsize: int = MAX_CACHED_RUNS) -> None:
+        self._maxsize = maxsize
+        self._lock = threading.Lock()
+        self._entries: OrderedDict[str, CachedRun] = OrderedDict()
+
+    def get(self, run_id: str | None = None) -> CachedRun | None:
+        with self._lock:
+            if not self._entries:
+                return None
+            if run_id is None:
+                latest_key = next(reversed(self._entries))
+                return self._entries[latest_key]
+            entry = self._entries.get(run_id)
+            if entry is not None:
+                self._entries.move_to_end(run_id)
+            return entry
+
+    def put(self, entry: CachedRun) -> None:
+        with self._lock:
+            if entry.run_id in self._entries:
+                self._entries.move_to_end(entry.run_id)
+            self._entries[entry.run_id] = entry
+            while len(self._entries) > self._maxsize:
+                self._entries.popitem(last=False)
+
+
 OPENAPI_TAGS = [
     {"name": "health", "description": "Service liveness checks."},
-    {"name": "data", "description": "Paginated access to cleaned orders and volunteers."},
+    {"name": "data", "description": "Paginated access to scenario-enriched orders and volunteers."},
     {
         "name": "assignments",
-        "description": "Optimal multi-round matching, what-if re-weighting, and runner-up explanations.",
+        "description": "Exact one-shot slot-based matching, scenario config, and runner-up explanations.",
     },
-    {"name": "metrics", "description": "Aggregated dispatch and utilization KPIs."},
+    {"name": "metrics", "description": "Non-vacuous operational KPIs and baseline deltas."},
+    {
+        "name": "evaluation",
+        "description": "Cached multi-seed baseline, sweep, supply sensitivity, and ablation evaluations.",
+    },
 ]
 
 app = FastAPI(
     title="ServeBeforeSpoil API",
     description=(
         "Perishable food rescue logistics API providing cleaned FoodGo datasets, "
-        "multi-round Hungarian volunteer-order assignment with customizable weights, "
-        "runner-up match explanations, and dispatch KPIs."
+        "exact one-shot slot-based volunteer-order assignment via linear_sum_assignment, "
+        "simulated/dataset-as-is scenarios, runner-up explanations, and dispatch KPIs."
     ),
-    version="0.1.0",
+    version="0.2.0",
     openapi_tags=OPENAPI_TAGS,
 )
 
@@ -75,38 +144,88 @@ app.add_middleware(
 )
 
 
+def _get_run_cache() -> RunCache:
+    cache = getattr(app.state, "run_cache", None)
+    if cache is None:
+        cache = RunCache(maxsize=MAX_CACHED_RUNS)
+        app.state.run_cache = cache
+    return cache
+
+
 def _get_datasets() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return cached cleaned DataFrames, generating Parquet outputs on first boot if missing."""
     orders_df = getattr(app.state, "orders_df", None)
     volunteers_df = getattr(app.state, "volunteers_df", None)
     if orders_df is None or volunteers_df is None:
-        orders_df, volunteers_df = load_clean_data()
+        clean_dir = cleaning.CLEAN_DATA_DIR
+        orders_parquet = clean_dir / "orders.parquet"
+        volunteers_parquet = clean_dir / "volunteers.parquet"
+        if not (orders_parquet.exists() and volunteers_parquet.exists()):
+            logger.warning(
+                "Cleaned Parquet files missing in %s; running cleaning pipeline from %s.",
+                clean_dir,
+                cleaning.RAW_DATA_DIR,
+            )
+            cleaning.run_cleaning_pipeline(
+                raw_dir=cleaning.RAW_DATA_DIR, clean_dir=clean_dir
+            )
+        orders_df, volunteers_df = cleaning.load_clean_data(clean_dir=clean_dir)
         app.state.orders_df = orders_df
         app.state.volunteers_df = volunteers_df
     return orders_df, volunteers_df
 
 
-def _get_or_init_assignment() -> AssignmentResult:
-    result = getattr(app.state, "latest_assignment", None)
-    if result is None:
-        orders_df, volunteers_df = _get_datasets()
-        result = solve_assignments(volunteers_df, orders_df)
-        app.state.latest_assignment = result
-    return result
+def _compute_run_id(weights: dict[str, float], scenario_cfg: ScenarioConfig) -> str:
+    """Compute a deterministic 12-char SHA-256 hash over normalized weights and scenario config."""
+    payload = {
+        "weights": {k: round(float(weights[k]), 10) for k in sorted(weights)},
+        "scenario": scenario_cfg.to_dict(),
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()[:12]
 
 
-def _time_to_minutes(t: dt.time) -> int:
-    return t.hour * 60 + t.minute
+def _execute_and_cache_run(
+    weights: dict[str, float] | None = None,
+    scenario_cfg: ScenarioConfig | None = None,
+) -> CachedRun:
+    cfg = scenario_cfg if scenario_cfg is not None else ScenarioConfig()
+    norm_weights = normalize_weights(weights)
+    run_id = _compute_run_id(norm_weights, cfg)
 
+    cache = _get_run_cache()
+    existing = cache.get(run_id)
+    if existing is not None:
+        return existing
 
-def _intervals_overlap(
-    intervals: list[tuple[dt.time, dt.time]], win_start: dt.time, win_end: dt.time
-) -> bool:
-    w_s = _time_to_minutes(win_start)
-    w_e = _time_to_minutes(win_end)
-    return any(
-        min(w_e, _time_to_minutes(v_e)) - max(w_s, _time_to_minutes(v_s)) > 0
-        for v_s, v_e in intervals
+    base_orders, base_volunteers = _get_datasets()
+    scen_orders, scen_volunteers = build_scenario(base_orders, base_volunteers, cfg)
+    result = solve_slot_assignment(
+        scen_volunteers, scen_orders, weights=norm_weights, scenario_cfg=cfg
     )
+    entry = CachedRun(
+        run_id=run_id,
+        scenario_config=cfg,
+        orders_df=scen_orders,
+        volunteers_df=scen_volunteers,
+        result=result,
+    )
+    cache.put(entry)
+    return entry
+
+
+def _get_or_init_run(run_id: str | None = None) -> CachedRun:
+    cache = _get_run_cache()
+    entry = cache.get(run_id)
+    if run_id is not None:
+        if entry is None:
+            raise HTTPException(
+                status_code=404, detail=f"No cached run found for run_id={run_id!r}"
+            )
+        return entry
+    if entry is None:
+        return _execute_and_cache_run()
+    return entry
 
 
 def _ordinal(n: int) -> str:
@@ -116,62 +235,44 @@ def _ordinal(n: int) -> str:
     return f"{n}{suffix}"
 
 
-def _build_runner_up_reason(
-    rank: int, chosen: AssignmentRecord, runner_up: RunnerUpCandidate
-) -> str:
-    """Generate a concise natural-language explanation for why a runner-up was not chosen."""
-    prefix = f"Volunteer V{runner_up.volunteer_id} ranked {_ordinal(rank)}"
-    if runner_up.score_delta < -1e-4:
-        return (
-            f"{prefix}: scored {-runner_up.score_delta:+.3f} higher for this order individually, "
-            "but global matching assigned them to another order where they added more overall value"
-        )
-
-    dimensions = [
-        ("distance_score", "shorter distance to pickup", "longer distance to pickup"),
-        ("time_fit_score", "better time-window overlap", "lower time-window overlap"),
-        ("capacity_score", "closer capacity match", "worse capacity match"),
-    ]
-    strengths: list[tuple[float, str]] = []
-    weaknesses: list[tuple[float, str]] = []
-
-    for attr, pos_label, neg_label in dimensions:
-        diff = getattr(runner_up, attr) - getattr(chosen, attr)
-        if diff > 1e-4:
-            strengths.append((diff, pos_label))
-        elif diff < -1e-4:
-            weaknesses.append((-diff, neg_label))
-
-    strengths.sort(reverse=True)
-    weaknesses.sort(reverse=True)
-
-    if strengths and weaknesses:
-        return (
-            f"{prefix}: {strengths[0][1]}, but {weaknesses[0][1]} "
-            f"({runner_up.score_delta:.3f} lower total score)"
-        )
-    if weaknesses:
-        return f"{prefix}: {weaknesses[0][1]} ({runner_up.score_delta:.3f} lower total score)"
-    return f"{prefix}: virtually tied on component scores (score gap {runner_up.score_delta:+.4f})"
+def _serialize_scenario(cfg: ScenarioConfig) -> ScenarioConfigOut:
+    raw = cfg.to_dict()
+    return ScenarioConfigOut(
+        scenario_id=cfg.scenario_id,
+        mode=cfg.mode,
+        seed=cfg.seed,
+        day_start=raw["day_start"],
+        day_end=raw["day_end"],
+        slot_minutes=cfg.slot_minutes,
+        ready_window=raw["ready_window"],
+        shelf_life_choices=raw["shelf_life_choices"],
+        shelf_life_probs=raw["shelf_life_probs"],
+        use_end_location=cfg.use_end_location,
+        simulated=cfg.simulated,
+    )
 
 
-def _serialize_assignment(record: AssignmentRecord) -> AssignmentOut:
+def _serialize_assignment(record: SlotAssignmentRecord) -> AssignmentOut:
     return AssignmentOut(
-        round_number=record.round_number,
         volunteer_id=record.volunteer_id,
         request_id=record.request_id,
+        slot_start=record.slot_start,
+        slot_index=record.slot_index,
+        wave=record.wave,
         total_score=record.total_score,
         distance_score=record.distance_score,
-        time_fit_score=record.time_fit_score,
+        freshness_score=record.freshness_score,
         capacity_score=record.capacity_score,
         urgency_score=record.urgency_score,
         distance_km=record.distance_km,
+        minutes_to_deadline=record.minutes_to_deadline,
         runner_ups=[
             RunnerUpSummary(
                 volunteer_id=ru.volunteer_id,
+                slot_start=ru.slot_start,
                 total_score=ru.total_score,
                 distance_score=ru.distance_score,
-                time_fit_score=ru.time_fit_score,
+                freshness_score=ru.freshness_score,
                 capacity_score=ru.capacity_score,
                 urgency_score=ru.urgency_score,
                 score_delta=ru.score_delta,
@@ -196,10 +297,10 @@ def health_check() -> dict[str, str]:
     "/orders",
     response_model=PaginatedOrdersResponse,
     tags=["data"],
-    summary="List cleaned food rescue orders",
+    summary="List food rescue orders with scenario fields",
     description=(
-        "Returns paginated cleaned orders from backend/data/clean/orders.parquet, "
-        "with decoded pickup/drop-off timestamps and precomputed urgency scores."
+        "Returns paginated orders enriched with the active (or specified) scenario's "
+        "ready_time, spoil_deadline, shelf_life_min, simulated flag, and urgency_score."
     ),
 )
 def list_orders(
@@ -208,8 +309,12 @@ def list_orders(
     perishable: bool | None = Query(
         None, description="Optional filter for perishable (true) or non-perishable (false) orders."
     ),
+    run_id: str | None = Query(
+        None, description="Optional run_id whose scenario fields to display (defaults to latest run)."
+    ),
 ) -> PaginatedOrdersResponse:
-    orders_df, _ = _get_datasets()
+    run = _get_or_init_run(run_id)
+    orders_df = run.orders_df
     filtered = orders_df if perishable is None else orders_df[orders_df["perishable"] == perishable]
     total = int(len(filtered))
     start = (page - 1) * page_size
@@ -228,6 +333,10 @@ def list_orders(
             dropoff_lon=float(row.dropoff_lon),
             dropoff_earliest=row.dropoff_earliest,
             dropoff_latest=row.dropoff_latest,
+            ready_time=row.ready_time,
+            spoil_deadline=row.spoil_deadline,
+            shelf_life_min=None if pd.isna(row.shelf_life_min) else int(row.shelf_life_min),
+            simulated=bool(row.simulated),
             urgency_score=float(row.urgency_score),
         )
         for row in page_df.itertuples(index=False)
@@ -275,169 +384,389 @@ def list_volunteers(
     "/assignments",
     response_model=AssignmentsResponse,
     tags=["assignments"],
-    summary="Run optimal volunteer-order assignment",
+    summary="Run exact one-shot slot-based volunteer-order assignment",
     description=(
-        "Builds the volunteer x order cost matrix from (1 - total_score) using default or "
-        "custom weights, runs multi-round linear_sum_assignment, caches the active result, "
-        "and returns all assignments with component breakdowns and top-2 runner-ups."
+        "Builds the scenario (simulated or dataset_as_is), constructs the feasible "
+        "(volunteer, slot) x order cost matrix with dummy skip rows, runs one exact "
+        "linear_sum_assignment solve, caches the run (last 32 runs), and returns served "
+        "and unserved lists."
     ),
 )
 def create_assignments(
     payload: AssignmentRequest | None = Body(default=None),
 ) -> AssignmentsResponse:
-    orders_df, volunteers_df = _get_datasets()
     weights = payload.weights if payload is not None else None
-    max_rounds = payload.max_rounds if payload is not None else None
+    scenario_in = payload.scenario if payload is not None else None
 
-    if weights is not None:
-        try:
+    try:
+        if weights is not None:
             normalize_weights(weights)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        scenario_cfg = scenario_in.to_config() if scenario_in is not None else ScenarioConfig()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    result = solve_assignments(
-        volunteers_df, orders_df, weights=weights, max_rounds=max_rounds
-    )
-    app.state.latest_assignment = result
+    run = _execute_and_cache_run(weights=weights, scenario_cfg=scenario_cfg)
+    res = run.result
 
     return AssignmentsResponse(
-        weights=result.weights,
-        rounds_executed=result.rounds_executed,
-        total_assigned=len(result.assignments),
-        unassigned_request_ids=result.unassigned_request_ids,
-        assignments=[_serialize_assignment(a) for a in result.assignments],
+        run_id=run.run_id,
+        scenario=_serialize_scenario(run.scenario_config),
+        weights=res.weights,
+        total_slots=res.total_slots,
+        feasible_edges=res.feasible_edges,
+        solve_time_ms=res.solve_time_ms,
+        total_assigned=len(res.assignments),
+        total_unassigned=len(res.unassigned),
+        assignments=[_serialize_assignment(a) for a in res.assignments],
+        unassigned=[
+            UnassignedOrderOut(request_id=u.request_id, reason=u.reason)
+            for u in res.unassigned
+        ],
+    )
+
+
+class ExplainCache:
+    """Thread-safe bounded LRU cache keyed by (run_id, order_id) for counterfactual explanations."""
+
+    def __init__(self, maxsize: int = 512) -> None:
+        self._maxsize = maxsize
+        self._lock = threading.Lock()
+        self._entries: OrderedDict[tuple[str, int], OrderExplanationData] = OrderedDict()
+
+    def get(self, run_id: str, order_id: int) -> OrderExplanationData | None:
+        key = (run_id, order_id)
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is not None:
+                self._entries.move_to_end(key)
+            return entry
+
+    def put(self, data: OrderExplanationData) -> None:
+        key = (data.run_id, data.request_id)
+        with self._lock:
+            if key in self._entries:
+                self._entries.move_to_end(key)
+            self._entries[key] = data
+            while len(self._entries) > self._maxsize:
+                self._entries.popitem(last=False)
+
+
+def _get_explain_cache() -> ExplainCache:
+    cache = getattr(app.state, "explain_cache", None)
+    if cache is None:
+        cache = ExplainCache(maxsize=512)
+        app.state.explain_cache = cache
+    return cache
+
+
+def _get_slot_matrix_for_run(run: CachedRun) -> SlotScoreMatrix:
+    mat_cache: dict[str, SlotScoreMatrix] = getattr(app.state, "slot_matrix_cache", None)
+    if mat_cache is None:
+        mat_cache = {}
+        app.state.slot_matrix_cache = mat_cache
+    mat = mat_cache.get(run.run_id)
+    if mat is None:
+        mat = compute_slot_score_matrix(
+            run.volunteers_df,
+            run.orders_df,
+            cfg=run.scenario_config,
+            weights=run.result.weights,
+        )
+        if len(mat_cache) >= MAX_CACHED_RUNS:
+            mat_cache.pop(next(iter(mat_cache)))
+        mat_cache[run.run_id] = mat
+    return mat
+
+
+def _serialize_explanation(data: OrderExplanationData) -> OrderExplanation:
+    chosen_out = (
+        ChosenExplanationOut(
+            volunteer_id=data.chosen.volunteer_id,
+            slot_start=data.chosen.slot_start,
+            slot_index=data.chosen.slot_index,
+            wave=data.chosen.wave,
+            minutes_to_deadline=data.chosen.minutes_to_deadline,
+            distance_km=data.chosen.distance_km,
+            total_score=data.chosen.total_score,
+            distance_score=data.chosen.distance_score,
+            freshness_score=data.chosen.freshness_score,
+            capacity_score=data.chosen.capacity_score,
+            urgency_score=data.chosen.urgency_score,
+            contributions=ComponentContributionsOut(**data.chosen.contributions.to_dict()),
+        )
+        if data.chosen is not None
+        else None
+    )
+
+    alternatives_out = [
+        AlternativeExplanationOut(
+            rank=alt.rank,
+            volunteer_id=alt.volunteer_id,
+            slot_start=alt.slot_start,
+            slot_index=alt.slot_index,
+            feasible=alt.feasible,
+            hard_blockers=alt.hard_blockers,
+            total_score=alt.total_score,
+            distance_score=alt.distance_score,
+            freshness_score=alt.freshness_score,
+            capacity_score=alt.capacity_score,
+            urgency_score=alt.urgency_score,
+            contributions=ComponentContributionsOut(**alt.contributions.to_dict()),
+            counterfactual=(
+                CounterfactualImpactOut(
+                    opportunity_cost_score=alt.counterfactual.opportunity_cost_score,
+                    delta_total_score=alt.counterfactual.delta_total_score,
+                    delta_perishables_served=alt.counterfactual.delta_perishables_served,
+                    delta_perishables_spoiled=alt.counterfactual.delta_perishables_spoiled,
+                    delta_mean_km=alt.counterfactual.delta_mean_km,
+                )
+                if alt.counterfactual is not None
+                else None
+            ),
+        )
+        for alt in data.alternatives
+    ]
+
+    displaced_out = [
+        DisplacingOrderOut(
+            request_id=d.request_id,
+            volunteer_id=d.volunteer_id,
+            slot_start=d.slot_start,
+            slot_index=d.slot_index,
+            perishable=d.perishable,
+            total_score=d.total_score,
+            candidate_score_for_order=d.candidate_score_for_order,
+        )
+        for d in data.displaced_by
+    ]
+
+    return OrderExplanation(
+        run_id=data.run_id,
+        request_id=data.request_id,
+        status=data.status,
+        reason_code=data.reason_code,
+        chosen=chosen_out,
+        alternatives=alternatives_out,
+        displaced_by=displaced_out,
+        summary=data.summary,
+        compute_time_ms=data.compute_time_ms,
     )
 
 
 @app.get(
     "/assignments/{order_id}/explain",
-    response_model=AssignmentExplanationResponse,
+    response_model=OrderExplanation,
     tags=["assignments"],
-    summary="Explain assignment and runner-up volunteers for an order",
+    summary="Explain assignment or unassigned outcome with counterfactual opportunity costs",
     description=(
-        "Returns the chosen volunteer's component scores along with the top-2 runner-up "
-        "volunteers and a one-line natural-language reason why each runner-up lost."
+        "Computes a three-layer explanation for an order in a cached run: (1) hard feasibility "
+        "blockers for top alternatives, (2) exact counterfactual opportunity cost from forcing up "
+        "to 3 feasible alternatives (cached by (run_id, order_id)), and (3) weighted component "
+        "contributions, or displacing slot-holders for unassigned orders."
     ),
 )
-def explain_assignment(order_id: int) -> AssignmentExplanationResponse:
-    result = _get_or_init_assignment()
-    match = next((a for a in result.assignments if a.request_id == order_id), None)
-    if match is None:
-        raise HTTPException(
-            status_code=404, detail=f"No assignment found for order_id={order_id}"
-        )
+def explain_assignment(
+    order_id: int,
+    run_id: str | None = Query(
+        None, description="Optional run_id from POST /assignments (defaults to latest run)."
+    ),
+) -> OrderExplanation:
+    run = _get_or_init_run(run_id)
+    explain_cache = _get_explain_cache()
+    cached = explain_cache.get(run.run_id, order_id)
+    if cached is not None:
+        return _serialize_explanation(cached)
 
-    return AssignmentExplanationResponse(
-        request_id=match.request_id,
-        round_number=match.round_number,
-        chosen=ChosenVolunteerScore(
-            volunteer_id=match.volunteer_id,
-            total_score=match.total_score,
-            distance_km=match.distance_km,
-            distance_score=match.distance_score,
-            time_fit_score=match.time_fit_score,
-            capacity_score=match.capacity_score,
-            urgency_score=match.urgency_score,
-        ),
-        runner_ups=[
-            RunnerUpExplanation(
-                rank=idx + 2,
-                volunteer_id=ru.volunteer_id,
-                total_score=ru.total_score,
-                score_delta=ru.score_delta,
-                distance_score=ru.distance_score,
-                time_fit_score=ru.time_fit_score,
-                capacity_score=ru.capacity_score,
-                urgency_score=ru.urgency_score,
-                reason=_build_runner_up_reason(idx + 2, match, ru),
-            )
-            for idx, ru in enumerate(match.runner_ups)
-        ],
-    )
+    slot_matrix = _get_slot_matrix_for_run(run)
+    try:
+        explanation = build_order_explanation(
+            run_id=run.run_id,
+            order_id=order_id,
+            orders_df=run.orders_df,
+            volunteers_df=run.volunteers_df,
+            scenario_cfg=run.scenario_config,
+            result=run.result,
+            slot_matrix=slot_matrix,
+        )
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Order order_id={order_id} not found in run_id={run.run_id}",
+        ) from exc
+
+    explain_cache.put(explanation)
+    return _serialize_explanation(explanation)
 
 
 @app.get(
     "/metrics",
     response_model=MetricsResponse,
     tags=["metrics"],
-    summary="Get dispatch and utilization KPIs",
+    summary="Get dispatch, spoilage, distance, and utilisation KPIs",
     description=(
-        "Computes dashboard KPIs over the active assignment solution: percentage of orders "
-        "assigned, average distance score, percentage of perishable orders matched within their "
-        "pickup window, volunteer utilization rate, and average capacity utilization."
+        "Computes non-vacuous operational KPIs for a cached assignment run (default = latest) "
+        "along with deltas against the best baseline policy on the same scenario."
     ),
 )
-def get_metrics() -> MetricsResponse:
-    orders_df, volunteers_df = _get_datasets()
-    result = _get_or_init_assignment()
-
-    total_orders = int(len(orders_df))
-    total_volunteers = int(len(volunteers_df))
-    assigned_orders = len(result.assignments)
-
-    pct_orders_assigned = (
-        round(assigned_orders / total_orders * 100.0, 2) if total_orders > 0 else 0.0
+def get_metrics(
+    run_id: str | None = Query(
+        None, description="Optional run_id from POST /assignments (defaults to latest run)."
+    ),
+) -> MetricsResponse:
+    run = _get_or_init_run(run_id)
+    kpis = compute_evaluation_kpis(
+        run.result, run.orders_df, run.volunteers_df, cfg=run.scenario_config
     )
-    avg_distance_score = (
-        round(sum(a.distance_score for a in result.assignments) / assigned_orders, 4)
-        if assigned_orders > 0
-        else 0.0
-    )
-
-    vol_lookup = {
-        int(row.volunteer_id): row for row in volunteers_df.itertuples(index=False)
+    live = _get_or_compute_live_baselines(run)
+    baseline_policies = {
+        name: metrics
+        for name, metrics in live["policies"].items()
+        if name != "slot_lsa"
     }
-    order_lookup = {
-        int(row.request_id): row for row in orders_df.itertuples(index=False)
-    }
-    assignment_by_req = {a.request_id: a for a in result.assignments}
 
-    perishable_orders = [row for row in orders_df.itertuples(index=False) if row.perishable]
-    if perishable_orders:
-        within_window_count = 0
-        for order in perishable_orders:
-            assigned = assignment_by_req.get(int(order.request_id))
-            if assigned is None:
-                continue
-            vol = vol_lookup.get(assigned.volunteer_id)
-            if vol is not None and _intervals_overlap(
-                vol.availability, order.pickup_earliest, order.pickup_latest
-            ):
-                within_window_count += 1
-        pct_perishable_within_pickup = round(
-            within_window_count / len(perishable_orders) * 100.0, 2
+    headline_specs: list[tuple[str, bool]] = [
+        ("perishable_served_pct", True),
+        ("perishable_spoiled_count", False),
+        ("served_pct", True),
+        ("mean_volunteer_km", False),
+        ("slot_utilisation", True),
+        ("mean_freshness_at_pickup", True),
+    ]
+    best_baselines: dict[str, BestBaselineComparison] = {}
+    kpi_dict = kpis.to_dict()
+    for key, higher_is_better in headline_specs:
+        best_name = (max if higher_is_better else min)(
+            baseline_policies.keys(),
+            key=lambda name: float(baseline_policies[name][key]),
         )
-    else:
-        pct_perishable_within_pickup = 0.0
-
-    unique_vols_used = len({a.volunteer_id for a in result.assignments})
-    volunteer_utilization_rate = (
-        round(unique_vols_used / total_volunteers * 100.0, 2)
-        if total_volunteers > 0
-        else 0.0
-    )
-
-    if assigned_orders > 0:
-        cap_ratios = [
-            order_lookup[a.request_id].quantity / vol_lookup[a.volunteer_id].capacity
-            for a in result.assignments
-            if a.request_id in order_lookup and a.volunteer_id in vol_lookup
-        ]
-        avg_capacity_utilization_pct = (
-            round(sum(cap_ratios) / len(cap_ratios) * 100.0, 2) if cap_ratios else 0.0
+        best_val = float(baseline_policies[best_name][key])
+        ours_val = float(kpi_dict[key])
+        best_baselines[key] = BestBaselineComparison(
+            policy=best_name,
+            value=round(best_val, 4),
+            delta=round(ours_val - best_val, 4),
+            higher_is_better=higher_is_better,
         )
-    else:
-        avg_capacity_utilization_pct = 0.0
 
     return MetricsResponse(
-        pct_orders_assigned=pct_orders_assigned,
-        avg_distance_score=avg_distance_score,
-        pct_perishable_within_pickup_window=pct_perishable_within_pickup,
-        volunteer_utilization_rate=volunteer_utilization_rate,
-        avg_capacity_utilization_pct=avg_capacity_utilization_pct,
-        total_orders=total_orders,
-        total_volunteers=total_volunteers,
-        assigned_orders=assigned_orders,
-        rounds_executed=result.rounds_executed,
-        active_weights=result.weights,
+        run_id=run.run_id,
+        scenario_id=run.scenario_config.scenario_id,
+        simulated=run.scenario_config.simulated,
+        served_pct=kpis.served_pct,
+        perishable_served_pct=kpis.perishable_served_pct,
+        perishable_spoiled_count=kpis.perishable_spoiled_count,
+        mean_freshness_at_pickup=kpis.mean_freshness_at_pickup,
+        mean_wait_min_perishable=kpis.mean_wait_min_perishable,
+        mean_wait_min_non_perishable=kpis.mean_wait_min_non_perishable,
+        mean_volunteer_km=kpis.mean_volunteer_km,
+        total_km=kpis.total_km,
+        slot_utilisation=kpis.slot_utilisation,
+        load_gini=kpis.load_gini,
+        total_orders=kpis.total_orders,
+        total_volunteers=kpis.total_volunteers,
+        assigned_orders=kpis.assigned_orders,
+        unassigned_orders=kpis.unassigned_orders,
+        total_slots=kpis.total_slots,
+        used_slots=kpis.used_slots,
+        available_slots=kpis.available_slots,
+        solve_time_ms=run.result.solve_time_ms,
+        active_weights=run.result.weights,
+        best_baselines=best_baselines,
     )
+
+
+def _get_or_compute_live_baselines(run: CachedRun) -> dict:
+    live_cache: dict[str, dict] = getattr(app.state, "live_baseline_cache", None)
+    if live_cache is None:
+        live_cache = {}
+        app.state.live_baseline_cache = live_cache
+    cached = live_cache.get(run.run_id)
+    if cached is not None:
+        return cached
+    live = compute_live_baseline_comparison(
+        run.orders_df,
+        run.volunteers_df,
+        cfg=run.scenario_config,
+        weights=run.result.weights,
+        proposed_result=run.result,
+        random_runs=30,
+    )
+    if len(live_cache) >= MAX_CACHED_RUNS:
+        live_cache.pop(next(iter(live_cache)))
+    live_cache[run.run_id] = live
+    return live
+
+
+def _get_evaluation_report() -> dict:
+    cached = getattr(app.state, "evaluation_report", None)
+    if cached is not None:
+        return cached
+    eval_path = cleaning.CLEAN_DATA_DIR / "evaluation.json"
+    if not eval_path.exists():
+        logger.warning(
+            "Cached evaluation JSON missing at %s; running evaluation suite now.",
+            eval_path,
+        )
+        orders_df, volunteers_df = _get_datasets()
+        report = run_evaluation_suite(orders_df, volunteers_df)
+        eval_path.parent.mkdir(parents=True, exist_ok=True)
+        eval_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    else:
+        report = json.loads(eval_path.read_text(encoding="utf-8"))
+    app.state.evaluation_report = report
+    return report
+
+
+@app.get(
+    "/evaluation/baselines",
+    tags=["evaluation"],
+    summary="Get 30-seed baseline comparison",
+    description="Returns cached mean and 95% Student's t confidence intervals for all 6 policies over 30 simulated scenario seeds.",
+)
+def get_evaluation_baselines() -> dict:
+    return _get_evaluation_report()["baselines"]
+
+
+@app.get(
+    "/evaluation/sweep",
+    tags=["evaluation"],
+    summary="Get urgency-weight trade-off sweep",
+    description="Returns cached urgency-weight sweep (0.0 to 1.0 in 0.1 steps) showing spoiled perishables vs mean volunteer km.",
+)
+def get_evaluation_sweep() -> dict:
+    return _get_evaluation_report()["sweep"]
+
+
+@app.get(
+    "/evaluation/supply",
+    tags=["evaluation"],
+    summary="Get slot-duration supply sensitivity",
+    description="Returns cached supply sensitivity across slot lengths {15, 20, 30, 45, 60} minutes per policy.",
+)
+def get_evaluation_supply() -> dict:
+    return _get_evaluation_report()["supply"]
+
+
+@app.get(
+    "/evaluation/ablation",
+    tags=["evaluation"],
+    summary="Get scoring weight ablation results",
+    description="Returns cached ablation results setting each scoring weight component to 0 in turn.",
+)
+def get_evaluation_ablation() -> dict:
+    return _get_evaluation_report()["ablation"]
+
+
+@app.get(
+    "/evaluation/live",
+    tags=["evaluation"],
+    summary="Get live single-run comparison across all 6 policies",
+    description="Computes or returns cached single-scenario KPIs for all 6 policies on the active or specified run_id.",
+)
+def get_evaluation_live(
+    run_id: str | None = Query(
+        None, description="Optional run_id from POST /assignments (defaults to latest run)."
+    ),
+) -> dict:
+    run = _get_or_init_run(run_id)
+    return _get_or_compute_live_baselines(run)

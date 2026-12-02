@@ -1,7 +1,11 @@
 import type {
-  AssignmentExplanationResponse,
   AssignmentsResponse,
+  EvaluationBaselinesResponse,
+  EvaluationSuiteData,
+  EvaluationSupplyResponse,
+  EvaluationSweepResponse,
   MetricsResponse,
+  OrderExplanation,
   OrderOut,
   PaginatedOrdersResponse,
   PaginatedVolunteersResponse,
@@ -28,8 +32,7 @@ export interface DashboardData {
 }
 
 export async function fetchDashboardData(): Promise<DashboardData> {
-  const [ordersRes, volunteersRes, assignmentsRes] = await Promise.all([
-    fetchJson<PaginatedOrdersResponse>("/orders?page=1&page_size=500"),
+  const [volunteersRes, assignmentsRes] = await Promise.all([
     fetchJson<PaginatedVolunteersResponse>("/volunteers?page=1&page_size=500"),
     fetchJson<AssignmentsResponse>("/assignments", {
       method: "POST",
@@ -37,7 +40,11 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     }),
   ]);
 
-  const metricsRes = await fetchJson<MetricsResponse>("/metrics");
+  const runQuery = encodeURIComponent(assignmentsRes.run_id);
+  const [ordersRes, metricsRes] = await Promise.all([
+    fetchJson<PaginatedOrdersResponse>(`/orders?page=1&page_size=500&run_id=${runQuery}`),
+    fetchJson<MetricsResponse>(`/metrics?run_id=${runQuery}`),
+  ]);
 
   return {
     orders: ordersRes.items,
@@ -55,12 +62,25 @@ export async function recomputeAssignments(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ weights }),
   });
-  const metricsRes = await fetchJson<MetricsResponse>("/metrics");
+  const metricsRes = await fetchJson<MetricsResponse>(
+    `/metrics?run_id=${encodeURIComponent(assignmentsRes.run_id)}`
+  );
   return { assignments: assignmentsRes, metrics: metricsRes };
 }
 
 export async function fetchAssignmentExplanation(
-  orderId: number
-): Promise<AssignmentExplanationResponse> {
-  return fetchJson<AssignmentExplanationResponse>(`/assignments/${orderId}/explain`);
+  orderId: number,
+  runId?: string
+): Promise<OrderExplanation> {
+  const suffix = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+  return fetchJson<OrderExplanation>(`/assignments/${orderId}/explain${suffix}`);
+}
+
+export async function fetchEvaluationSuite(): Promise<EvaluationSuiteData> {
+  const [baselines, sweep, supply] = await Promise.all([
+    fetchJson<EvaluationBaselinesResponse>("/evaluation/baselines"),
+    fetchJson<EvaluationSweepResponse>("/evaluation/sweep"),
+    fetchJson<EvaluationSupplyResponse>("/evaluation/supply"),
+  ]);
+  return { baselines, sweep, supply };
 }

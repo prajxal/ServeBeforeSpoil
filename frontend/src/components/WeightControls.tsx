@@ -3,7 +3,7 @@ import type { WeightsDict } from "../types";
 
 export const DEFAULT_WEIGHTS: WeightsDict = {
   distance: 0.35,
-  time_fit: 0.25,
+  freshness: 0.25,
   capacity: 0.20,
   urgency: 0.20,
 };
@@ -18,12 +18,12 @@ const SLIDER_FIELDS: SliderMeta[] = [
   {
     key: "distance",
     label: "Distance Proximity",
-    description: "Closer volunteer start location to pickup",
+    description: "Shorter volunteer start->pickup and drop-off->end route",
   },
   {
-    key: "time_fit",
-    label: "Time-Window Fit",
-    description: "Volunteer shift overlap with order window",
+    key: "freshness",
+    label: "Freshness",
+    description: "Earlier dispatch slot after ready time before spoilage",
   },
   {
     key: "capacity",
@@ -33,7 +33,7 @@ const SLIDER_FIELDS: SliderMeta[] = [
   {
     key: "urgency",
     label: "Spoilage Urgency",
-    description: "Priority for perishable & tight-window orders",
+    description: "Priority for shorter shelf-life perishable orders",
   },
 ];
 
@@ -51,7 +51,7 @@ const COMMIT_KEYS = new Set([
 function toPercentInts(w: WeightsDict): Record<keyof WeightsDict, number> {
   return {
     distance: Math.round(w.distance * 100),
-    time_fit: Math.round(w.time_fit * 100),
+    freshness: Math.round(w.freshness * 100),
     capacity: Math.round(w.capacity * 100),
     urgency: Math.round(w.urgency * 100),
   };
@@ -60,7 +60,7 @@ function toPercentInts(w: WeightsDict): Record<keyof WeightsDict, number> {
 function fromPercentInts(p: Record<keyof WeightsDict, number>): WeightsDict {
   return {
     distance: p.distance / 100,
-    time_fit: p.time_fit / 100,
+    freshness: p.freshness / 100,
     capacity: p.capacity / 100,
     urgency: p.urgency / 100,
   };
@@ -93,10 +93,10 @@ export function WeightControls({
     setZeroWarning(false);
   }, [activeWeights]);
 
-  const draftSum = draft.distance + draft.time_fit + draft.capacity + draft.urgency;
+  const draftSum = draft.distance + draft.freshness + draft.capacity + draft.urgency;
 
   function commitIfChanged(nextDraft: Record<keyof WeightsDict, number> = draft) {
-    const sum = nextDraft.distance + nextDraft.time_fit + nextDraft.capacity + nextDraft.urgency;
+    const sum = nextDraft.distance + nextDraft.freshness + nextDraft.capacity + nextDraft.urgency;
     if (sum <= 0) {
       setZeroWarning(true);
       return;
@@ -120,7 +120,7 @@ export function WeightControls({
 
   const isDefault =
     draft.distance === 35 &&
-    draft.time_fit === 25 &&
+    draft.freshness === 25 &&
     draft.capacity === 20 &&
     draft.urgency === 20;
 
@@ -135,14 +135,14 @@ export function WeightControls({
             What-If Scoring Weights
           </h2>
           <p className="text-xs text-slate-600">
-            Adjust slider priorities and release to recompute optimal volunteer–order assignments across all rounds.
+            Adjust slider priorities and release to recompute exact slot-based volunteer–order assignments across the day.
           </p>
         </div>
 
         <div className="flex items-center gap-3">
           <div role="status" aria-live="polite" className="text-xs text-slate-600">
             {updating ? (
-              <span className="font-medium text-blue-700">Recomputing optimal matches…</span>
+              <span className="font-medium text-blue-700">Recomputing slot matches…</span>
             ) : reshuffledCount !== null ? (
               <span>
                 Updated: <strong className="text-slate-900">{reshuffledCount}</strong>{" "}

@@ -390,10 +390,11 @@ def _write_volunteers_parquet(df: pd.DataFrame, path: Path) -> None:
     pq.write_table(table, path)
 
 
-def load_clean_data(clean_dir: Path = CLEAN_DATA_DIR) -> tuple[pd.DataFrame, pd.DataFrame]:
+def load_clean_data(clean_dir: Path | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Load cleaned orders and volunteers Parquet files, restoring Python tuple availability."""
-    orders_df = pd.read_parquet(clean_dir / "orders.parquet")
-    volunteers_df = pd.read_parquet(clean_dir / "volunteers.parquet")
+    target_dir = clean_dir if clean_dir is not None else CLEAN_DATA_DIR
+    orders_df = pd.read_parquet(target_dir / "orders.parquet")
+    volunteers_df = pd.read_parquet(target_dir / "volunteers.parquet")
     volunteers_df["availability"] = volunteers_df["availability"].map(
         lambda intervals: [(item["start"], item["end"]) for item in intervals]
     )
@@ -411,11 +412,14 @@ def _resolve_raw_csv(raw_dir: Path, filename: str) -> Path:
 
 
 def run_cleaning_pipeline(
-    raw_dir: Path = RAW_DATA_DIR, clean_dir: Path = CLEAN_DATA_DIR
+    raw_dir: Path | None = None, clean_dir: Path | None = None
 ) -> dict[str, Any]:
     """Run the full raw-to-clean pipeline and write Parquet files + quality report."""
-    orders_csv = _resolve_raw_csv(raw_dir, "foodgo-orders.csv")
-    volunteers_csv = _resolve_raw_csv(raw_dir, "foodgo-volunteers.csv")
+    resolved_raw = raw_dir if raw_dir is not None else RAW_DATA_DIR
+    resolved_clean = clean_dir if clean_dir is not None else CLEAN_DATA_DIR
+
+    orders_csv = _resolve_raw_csv(resolved_raw, "foodgo-orders.csv")
+    volunteers_csv = _resolve_raw_csv(resolved_raw, "foodgo-volunteers.csv")
 
     raw_orders = pd.read_csv(orders_csv)
     raw_volunteers = pd.read_csv(volunteers_csv)
@@ -423,16 +427,16 @@ def run_cleaning_pipeline(
     orders_df, orders_report = clean_orders(raw_orders)
     volunteers_df, volunteers_report = clean_volunteers(raw_volunteers)
 
-    clean_dir.mkdir(parents=True, exist_ok=True)
-    _write_orders_parquet(orders_df, clean_dir / "orders.parquet")
-    _write_volunteers_parquet(volunteers_df, clean_dir / "volunteers.parquet")
+    resolved_clean.mkdir(parents=True, exist_ok=True)
+    _write_orders_parquet(orders_df, resolved_clean / "orders.parquet")
+    _write_volunteers_parquet(volunteers_df, resolved_clean / "volunteers.parquet")
 
     quality_report = {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "orders": orders_report,
         "volunteers": volunteers_report,
     }
-    report_path = clean_dir / "data_quality_report.json"
+    report_path = resolved_clean / "data_quality_report.json"
     report_path.write_text(json.dumps(quality_report, indent=2) + "\n", encoding="utf-8")
     return quality_report
 

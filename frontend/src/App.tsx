@@ -1,17 +1,51 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import {
   fetchAssignmentExplanation,
   fetchDashboardData,
+  fetchEvaluationSuite,
   recomputeAssignments,
   type DashboardData,
 } from "./api";
-import { AnalyticsCharts } from "./components/AnalyticsCharts";
-import { AssignmentExplainPanel } from "./components/AssignmentExplainPanel";
 import { DashboardGuide } from "./components/DashboardGuide";
-import { DispatchMap } from "./components/DispatchMap";
+import { DispatchTimeline } from "./components/DispatchTimeline";
 import { KpiCards } from "./components/KpiCards";
+import { OrdersTable } from "./components/OrdersTable";
 import { WeightControls } from "./components/WeightControls";
-import type { AssignmentExplanationResponse, WeightsDict } from "./types";
+import type {
+  EvaluationSuiteData,
+  OrderExplanation,
+  WeightsDict,
+} from "./types";
+
+const DispatchMap = lazy(() =>
+  import("./components/DispatchMap").then((m) => ({ default: m.DispatchMap }))
+);
+const AssignmentExplainPanel = lazy(() =>
+  import("./components/AssignmentExplainPanel").then((m) => ({
+    default: m.AssignmentExplainPanel,
+  }))
+);
+const EvaluationSection = lazy(() =>
+  import("./components/EvaluationSection").then((m) => ({
+    default: m.EvaluationSection,
+  }))
+);
+const AnalyticsCharts = lazy(() =>
+  import("./components/AnalyticsCharts").then((m) => ({
+    default: m.AnalyticsCharts,
+  }))
+);
+
+function SectionPlaceholder({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      className="rounded-lg border border-slate-200 bg-white p-6 text-xs text-slate-500 shadow-xs"
+    >
+      Loading {label}…
+    </div>
+  );
+}
 
 function DashboardSkeleton() {
   return (
@@ -20,11 +54,11 @@ function DashboardSkeleton() {
         role="status"
         className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600"
       >
-        Loading orders, volunteer shifts, and optimal dispatch assignments…
+        Loading orders, volunteer shifts, and slot-based dispatch assignments…
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {Array.from({ length: 4 }, (_, idx) => (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }, (_, idx) => (
           <div
             key={idx}
             className="h-24 animate-pulse rounded-lg border border-slate-200 bg-white p-4"
@@ -51,18 +85,26 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [evaluation, setEvaluation] = useState<EvaluationSuiteData | null>(null);
+  const [evalLoading, setEvalLoading] = useState(true);
+  const [evalError, setEvalError] = useState<string | null>(null);
+
   const [updatingWeights, setUpdatingWeights] = useState(false);
   const [recomputeError, setRecomputeError] = useState<string | null>(null);
   const [reshuffledCount, setReshuffledCount] = useState<number | null>(null);
 
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
-  const [explanation, setExplanation] = useState<AssignmentExplanationResponse | null>(null);
+  const [explanation, setExplanation] = useState<OrderExplanation | null>(null);
   const [explainLoading, setExplainLoading] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
+  const [explainNonce, setExplainNonce] = useState(0);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
+    setEvalLoading(true);
+    setEvalError(null);
+
     try {
       const res = await fetchDashboardData();
       setData(res);
@@ -74,23 +116,37 @@ export function App() {
     } finally {
       setLoading(false);
     }
+
+    try {
+      const evalRes = await fetchEvaluationSuite();
+      setEvaluation(evalRes);
+    } catch (err: unknown) {
+      setEvalError(
+        err instanceof Error ? err.message : "Failed to load evaluation suite."
+      );
+    } finally {
+      setEvalLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
 
+  const activeRunId = data?.assignments.run_id ?? null;
+
   useEffect(() => {
-    if (selectedOrderId === null) {
+    if (selectedOrderId === null || !activeRunId) {
       setExplanation(null);
       setExplainError(null);
+      setExplainLoading(false);
       return;
     }
 
     let active = true;
     setExplainLoading(true);
     setExplainError(null);
-    fetchAssignmentExplanation(selectedOrderId)
+    fetchAssignmentExplanation(selectedOrderId, activeRunId)
       .then((res) => {
         if (active) {
           setExplanation(res);
@@ -112,7 +168,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [selectedOrderId]);
+  }, [selectedOrderId, activeRunId, explainNonce]);
 
   async function handleCommitWeights(weights: WeightsDict) {
     if (!data) {
@@ -122,7 +178,7 @@ export function App() {
     const prevMap = new Map(
       data.assignments.assignments.map((a) => [
         a.request_id,
-        `${a.volunteer_id}:${a.round_number}`,
+        `${a.volunteer_id}:${a.slot_index}`,
       ])
     );
 
@@ -132,7 +188,7 @@ export function App() {
       const updated = await recomputeAssignments(weights);
       let changed = 0;
       for (const a of updated.assignments.assignments) {
-        if (prevMap.get(a.request_id) !== `${a.volunteer_id}:${a.round_number}`) {
+        if (prevMap.get(a.request_id) !== `${a.volunteer_id}:${a.slot_index}`) {
           changed += 1;
         }
       }
@@ -147,21 +203,6 @@ export function App() {
             }
           : prev
       );
-
-      if (selectedOrderId !== null) {
-        setExplainLoading(true);
-        try {
-          const refreshedExplain = await fetchAssignmentExplanation(selectedOrderId);
-          setExplanation(refreshedExplain);
-          setExplainError(null);
-        } catch (err: unknown) {
-          setExplainError(
-            err instanceof Error ? err.message : "Failed to refresh match explanation."
-          );
-        } finally {
-          setExplainLoading(false);
-        }
-      }
     } catch (err: unknown) {
       setRecomputeError(
         err instanceof Error ? err.message : "Failed to recompute assignments."
@@ -182,13 +223,32 @@ export function App() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            ServeBeforeSpoil Dispatch Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Perishable food rescue matching overview across orders, volunteer shifts, and assignment quality.
-          </p>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              ServeBeforeSpoil Dispatch Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Perishable food rescue matching overview across discrete dispatch slots, volunteer shifts, and spoilage deadlines.
+            </p>
+          </div>
+          {data && (
+            <div className="flex items-center gap-2">
+              {data.assignments.scenario.simulated ? (
+                <span
+                  title="Ready times and perishable shelf lives are simulated on top of the FoodGo CSVs"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900"
+                >
+                  Simulated scenario · seed {data.assignments.scenario.seed} ·{" "}
+                  {data.assignments.scenario.slot_minutes}m slots
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-800">
+                  Dataset as-is · {data.assignments.scenario.slot_minutes}m slots
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
@@ -221,7 +281,7 @@ export function App() {
 
         {!loading && !loadError && isEmptyDataset && (
           <div className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-700">
-            No cleaned orders or volunteers were returned by the backend. Run the data fetch and cleaning pipeline first.
+            No cleaned orders or volunteers were returned by the backend. Run the data cleaning pipeline first.
           </div>
         )}
 
@@ -257,34 +317,69 @@ export function App() {
             <div
               className={
                 selectedOrderId !== null
-                  ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_430px] lg:items-start"
+                  ? "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-start"
                   : ""
               }
             >
-              <DispatchMap
-                orders={data.orders}
-                volunteers={data.volunteers}
-                assignments={data.assignments.assignments}
-                selectedOrderId={selectedOrderId}
-                onSelectOrder={setSelectedOrderId}
-              />
+              <Suspense fallback={<SectionPlaceholder label="dispatch map" />}>
+                <DispatchMap
+                  orders={data.orders}
+                  volunteers={data.volunteers}
+                  assignments={data.assignments.assignments}
+                  unassigned={data.assignments.unassigned}
+                  selectedOrderId={selectedOrderId}
+                  onSelectOrder={setSelectedOrderId}
+                />
+              </Suspense>
 
               {selectedOrderId !== null && (
-                <AssignmentExplainPanel
-                  order={selectedOrder}
-                  explanation={explanation}
-                  loading={explainLoading}
-                  error={explainError}
-                  onClose={() => setSelectedOrderId(null)}
-                />
+                <Suspense fallback={<SectionPlaceholder label="order explanation" />}>
+                  <AssignmentExplainPanel
+                    order={selectedOrder}
+                    explanation={explanation}
+                    loading={explainLoading}
+                    error={explainError}
+                    onSelectOrder={setSelectedOrderId}
+                    onRetry={() => setExplainNonce((n) => n + 1)}
+                    onClose={() => setSelectedOrderId(null)}
+                  />
+                </Suspense>
               )}
             </div>
 
-            <AnalyticsCharts
+            <OrdersTable
               orders={data.orders}
-              volunteers={data.volunteers}
               assignments={data.assignments.assignments}
+              unassigned={data.assignments.unassigned}
+              selectedOrderId={selectedOrderId}
+              onSelectOrder={setSelectedOrderId}
             />
+
+            <DispatchTimeline
+              volunteers={data.volunteers}
+              orders={data.orders}
+              assignments={data.assignments.assignments}
+              scenario={data.assignments.scenario}
+              selectedOrderId={selectedOrderId}
+              onSelectOrder={setSelectedOrderId}
+            />
+
+            <Suspense fallback={<SectionPlaceholder label="evaluation charts" />}>
+              <EvaluationSection
+                evaluation={evaluation}
+                loading={evalLoading}
+                error={evalError}
+                metrics={data.metrics}
+              />
+            </Suspense>
+
+            <Suspense fallback={<SectionPlaceholder label="analytics charts" />}>
+              <AnalyticsCharts
+                orders={data.orders}
+                volunteers={data.volunteers}
+                assignments={data.assignments.assignments}
+              />
+            </Suspense>
           </>
         )}
       </main>

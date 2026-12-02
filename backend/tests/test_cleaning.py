@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import shutil
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from app.engine.cleaning import (
+    RAW_DATA_DIR,
     clean_orders,
     clean_volunteers,
     compute_urgency_score,
@@ -18,6 +20,7 @@ from app.engine.cleaning import (
     parse_availability,
     run_cleaning_pipeline,
 )
+from data.raw.fetch_data import verify_checksums
 
 
 class TestDecodeHhmmTime:
@@ -254,3 +257,19 @@ class TestValidationAndPipeline:
             (dt.time(8, 0), dt.time(12, 0)),
             (dt.time(13, 0), dt.time(17, 0)),
         ]
+
+
+class TestVendoredRawChecksums:
+    def test_vendored_raw_csvs_match_checksums(self) -> None:
+        verified = verify_checksums(RAW_DATA_DIR)
+        assert set(verified.keys()) == {"foodgo-orders.csv", "foodgo-volunteers.csv"}
+
+    def test_verify_checksums_fails_when_csv_changes(self, tmp_path: Path) -> None:
+        for name in ("CHECKSUMS.txt", "foodgo-orders.csv", "foodgo-volunteers.csv"):
+            shutil.copy2(RAW_DATA_DIR / name, tmp_path / name)
+
+        with (tmp_path / "foodgo-orders.csv").open("a", encoding="utf-8") as fh:
+            fh.write("\n")
+
+        with pytest.raises(ValueError, match="SHA-256 mismatch"):
+            verify_checksums(tmp_path)
