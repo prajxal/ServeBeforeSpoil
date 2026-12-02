@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+import shutil
+from pathlib import Path
+
+import pytest
 from fastapi.testclient import TestClient
 
+from app.engine import cleaning
 from app.main import app
 
 client = TestClient(app)
@@ -136,3 +142,51 @@ def test_cors_and_openapi_docs() -> None:
         for method_spec in paths[route].values():
             assert method_spec.get("summary")
             assert method_spec.get("description")
+
+
+def test_api_serves_from_tmp_dir_with_only_raw_csvs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    tmp_raw = tmp_path / "raw"
+    tmp_clean = tmp_path / "clean"
+    tmp_raw.mkdir()
+
+    for filename in ("foodgo-orders.csv", "foodgo-volunteers.csv"):
+        shutil.copy2(cleaning.RAW_DATA_DIR / filename, tmp_raw / filename)
+
+    monkeypatch.setattr(cleaning, "RAW_DATA_DIR", tmp_raw)
+    monkeypatch.setattr(cleaning, "CLEAN_DATA_DIR", tmp_clean)
+
+    saved_state = dict(app.state._state)
+    app.state._state.clear()
+    try:
+        with caplog.at_level(logging.WARNING, logger="app.main"):
+            orders_resp = client.get("/orders?page=1&page_size=500")
+            metrics_resp = client.get("/metrics")
+
+        assert orders_resp.status_code == 200
+        orders_data = orders_resp.json()
+        assert orders_data["total"] == 500
+        assert len(orders_data["items"]) == 500
+
+        assert metrics_resp.status_code == 200
+        assert metrics_resp.json()["total_orders"] == 500
+
+        assert (tmp_clean / "orders.parquet").exists()
+        assert (tmp_clean / "volunteers.parquet").exists()
+        assert len(caplog.records) == 1
+        assert "cleaning pipeline" in caplog.records[0].message
+
+        # Subsequent cache reload should read generated Parquet without re-running cleaning.
+        caplog.clear()
+        app.state._state.pop("orders_df", None)
+        app.state._state.pop("volunteers_df", None)
+        with caplog.at_level(logging.WARNING, logger="app.main"):
+            second_resp = client.get("/orders?page=1&page_size=10")
+        assert second_resp.status_code == 200
+        assert len(caplog.records) == 0
+    finally:
+        app.state._state.clear()
+        app.state._state.update(saved_state)

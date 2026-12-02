@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import os
 
 import pandas as pd
 from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.engine import cleaning
 from app.engine.assignment import (
     AssignmentRecord,
     AssignmentResult,
     RunnerUpCandidate,
     solve_assignments,
 )
-from app.engine.cleaning import load_clean_data
 from app.engine.scoring import normalize_weights
 from app.schemas import (
     AssignmentExplanationResponse,
@@ -75,11 +76,27 @@ app.add_middleware(
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 def _get_datasets() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return cached cleaned DataFrames, generating Parquet outputs on first boot if missing."""
     orders_df = getattr(app.state, "orders_df", None)
     volunteers_df = getattr(app.state, "volunteers_df", None)
     if orders_df is None or volunteers_df is None:
-        orders_df, volunteers_df = load_clean_data()
+        clean_dir = cleaning.CLEAN_DATA_DIR
+        orders_parquet = clean_dir / "orders.parquet"
+        volunteers_parquet = clean_dir / "volunteers.parquet"
+        if not (orders_parquet.exists() and volunteers_parquet.exists()):
+            logger.warning(
+                "Cleaned Parquet files missing in %s; running cleaning pipeline from %s.",
+                clean_dir,
+                cleaning.RAW_DATA_DIR,
+            )
+            cleaning.run_cleaning_pipeline(
+                raw_dir=cleaning.RAW_DATA_DIR, clean_dir=clean_dir
+            )
+        orders_df, volunteers_df = cleaning.load_clean_data(clean_dir=clean_dir)
         app.state.orders_df = orders_df
         app.state.volunteers_df = volunteers_df
     return orders_df, volunteers_df
