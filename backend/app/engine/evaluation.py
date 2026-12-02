@@ -16,6 +16,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from scipy.optimize import linear_sum_assignment
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import maximum_bipartite_matching
 
 from app.engine.assignment import (
     INFEASIBLE_COST,
@@ -28,6 +30,8 @@ from app.engine.assignment import (
 )
 from app.engine.cleaning import CLEAN_DATA_DIR, load_clean_data
 from app.engine.scenario import (
+    TEST_SEEDS,
+    TUNING_SEEDS,
     ScenarioConfig,
     build_scenario,
     build_slot_grid,
@@ -36,15 +40,18 @@ from app.engine.scenario import (
 )
 from app.engine.scoring import (
     DEFAULT_WEIGHTS,
+    UNTUNED_WEIGHTS,
     SlotScoreMatrix,
     compute_slot_score_matrix,
     normalize_weights,
+    proportional_urgency_weights,
 )
 
 PolicyName = Literal[
     "fifo",
     "nearest_greedy",
-    "edf",
+    "edf_basic",
+    "priority_greedy",
     "random",
     "rounds_hungarian",
     "slot_lsa",
@@ -53,10 +60,15 @@ PolicyName = Literal[
 ALL_POLICIES: tuple[PolicyName, ...] = (
     "fifo",
     "nearest_greedy",
-    "edf",
+    "edf_basic",
+    "priority_greedy",
     "random",
     "rounds_hungarian",
     "slot_lsa",
+)
+
+TUNING_URGENCY_CANDIDATES: tuple[float, ...] = tuple(
+    round(0.20 + 0.05 * i, 2) for i in range(9)
 )
 
 KPI_KEYS: tuple[str, ...] = (
@@ -276,6 +288,117 @@ def _rows_by_slot(slot_matrix: SlotScoreMatrix) -> dict[int, list[int]]:
     return grouped
 
 
+def _match_nearest_pairs_in_slot(
+    slot_matrix: SlotScoreMatrix,
+    available_rows: list[int],
+    candidate_orders: list[int],
+    req_ids: list[int],
+    deadlines_min: list[int],
+    served_orders: set[int],
+    used_rows: set[int],
+) -> list[SlotAssignmentRecord]:
+    """Greedily match globally closest feasible (volunteer, order) pairs in a single slot."""
+    if not available_rows or not candidate_orders:
+        return []
+    candidates: list[tuple[float, int, int, int, int]] = []
+    for row_idx in available_rows:
+        if row_idx in used_rows:
+            continue
+        vol_id = int(slot_matrix.volunteer_ids[slot_matrix.active_vol_slots[row_idx][0]])
+        for o_idx in candidate_orders:
+            if o_idx in served_orders:
+                continue
+            if bool(slot_matrix.feasible[row_idx, o_idx]):
+                candidates.append(
+                    (
+                        float(slot_matrix.distance_km[row_idx, o_idx]),
+                        vol_id,
+                        req_ids[o_idx],
+                        row_idx,
+                        o_idx,
+                    )
+                )
+    candidates.sort()
+    matched: list[SlotAssignmentRecord] = []
+    for _, _, _, row_idx, o_idx in candidates:
+        if row_idx in used_rows or o_idx in served_orders:
+            continue
+        used_rows.add(row_idx)
+        served_orders.add(o_idx)
+        matched.append(_record_from_slot_matrix(slot_matrix, row_idx, o_idx, deadlines_min))
+    return matched
+
+
+def _assign_orders_in_order(
+    slot_matrix: SlotScoreMatrix,
+    available_rows: set[int],
+    ordered_indices: list[int],
+    deadlines_min: list[int],
+    served_orders: set[int],
+    rng: np.random.Generator | None = None,
+) -> list[SlotAssignmentRecord]:
+    """Assign each order in priority order to its nearest eligible volunteer (or random if rng)."""
+    matched: list[SlotAssignmentRecord] = []
+    for o_idx in ordered_indices:
+        feasible_rows = [
+            r for r in available_rows if bool(slot_matrix.feasible[r, o_idx])
+        ]
+        if not feasible_rows:
+            continue
+        if rng is not None:
+            chosen_row = int(feasible_rows[int(rng.integers(0, len(feasible_rows)))])
+        else:
+            chosen_row = min(
+                feasible_rows,
+                key=lambda r: (
+                    float(slot_matrix.distance_km[r, o_idx]),
+                    int(slot_matrix.volunteer_ids[slot_matrix.active_vol_slots[r][0]]),
+                ),
+            )
+        available_rows.remove(chosen_row)
+        served_orders.add(o_idx)
+        matched.append(_record_from_slot_matrix(slot_matrix, chosen_row, o_idx, deadlines_min))
+    return matched
+
+
+def compute_perishable_upper_bound(
+    volunteers_df: pd.DataFrame,
+    orders_df: pd.DataFrame,
+    scenario_cfg: ScenarioConfig | None = None,
+) -> int:
+    """Maximum-cardinality bipartite matching of perishable orders to feasible (v, s) rows."""
+    resolved_cfg = scenario_cfg if scenario_cfg is not None else ScenarioConfig()
+    if not {"ready_time", "spoil_deadline", "shelf_life_min", "simulated"} <= set(
+        orders_df.columns
+    ):
+        orders_df, volunteers_df = build_scenario(orders_df, volunteers_df, resolved_cfg)
+
+    slot_matrix = compute_slot_score_matrix(volunteers_df, orders_df, cfg=resolved_cfg)
+    perish_mask = orders_df["perishable"].to_numpy(dtype=bool)
+    if slot_matrix.feasible.shape[0] == 0 or not bool(perish_mask.any()):
+        return 0
+    adj = csr_matrix(slot_matrix.feasible[:, perish_mask].astype(np.int8))
+    matched = maximum_bipartite_matching(adj, perm_type="column")
+    return int(np.sum(matched >= 0))
+
+
+def solve_lexi_reference(
+    volunteers_df: pd.DataFrame,
+    orders_df: pd.DataFrame,
+    weights: Mapping[str, float] | None = None,
+    scenario_cfg: ScenarioConfig | None = None,
+) -> SlotAssignmentResult:
+    """Experiment-only lexicographic reference maximizing perishables saved first, then score."""
+    penalty = float(max(1000, len(orders_df) + 100))
+    return solve_slot_assignment(
+        volunteers_df,
+        orders_df,
+        weights=weights,
+        scenario_cfg=scenario_cfg,
+        perishable_skip_penalty=penalty,
+    )
+
+
 def run_baseline_policy(
     policy: PolicyName,
     volunteers_df: pd.DataFrame,
@@ -305,6 +428,7 @@ def run_baseline_policy(
     feasible_edges = int(slot_matrix.feasible.sum())
     deadlines_min = [time_to_minutes(t) for t in orders_df["spoil_deadline"]]
     ready_min = [time_to_minutes(t) for t in orders_df["ready_time"]]
+    is_perishable = orders_df["perishable"].to_numpy(dtype=bool).tolist()
     req_ids = [int(r) for r in slot_matrix.request_ids.tolist()]
 
     rows_per_slot = _rows_by_slot(slot_matrix)
@@ -333,8 +457,7 @@ def run_baseline_policy(
             continue
 
         if policy == "rounds_hungarian":
-            # Myopic slot-by-slot linear_sum_assignment: optimizes each wave greedily
-            # without lookahead across future slots, mirroring the legacy round heuristic.
+            # Myopic slot-by-slot linear_sum_assignment without lookahead across future slots.
             r_arr = np.array(slot_rows, dtype=np.int64)
             o_arr = np.array(remaining_orders, dtype=np.int64)
             sub_feasible = slot_matrix.feasible[np.ix_(r_arr, o_arr)]
@@ -357,35 +480,64 @@ def run_baseline_policy(
             continue
 
         if policy == "nearest_greedy":
-            # Repeatedly pick the globally closest eligible (volunteer, order) pair in this slot.
-            r_arr = np.array(slot_rows, dtype=np.int64)
-            o_arr = np.array(remaining_orders, dtype=np.int64)
-            sub_feasible = slot_matrix.feasible[np.ix_(r_arr, o_arr)]
-            sub_dist = slot_matrix.distance_km[np.ix_(r_arr, o_arr)]
-            candidates: list[tuple[float, int, int, int, int]] = []
-            for lr, row_idx in enumerate(slot_rows):
-                vol_id = int(slot_matrix.volunteer_ids[slot_matrix.active_vol_slots[row_idx][0]])
-                for lc, o_idx in enumerate(remaining_orders):
-                    if sub_feasible[lr, lc]:
-                        candidates.append(
-                            (float(sub_dist[lr, lc]), vol_id, req_ids[o_idx], row_idx, o_idx)
-                        )
-            candidates.sort()
             used_rows: set[int] = set()
-            for _, _, _, row_idx, o_idx in candidates:
-                if row_idx in used_rows or o_idx in served_orders:
-                    continue
-                used_rows.add(row_idx)
-                served_orders.add(o_idx)
-                assignments.append(
-                    _record_from_slot_matrix(slot_matrix, row_idx, o_idx, deadlines_min)
+            assignments.extend(
+                _match_nearest_pairs_in_slot(
+                    slot_matrix,
+                    slot_rows,
+                    remaining_orders,
+                    req_ids,
+                    deadlines_min,
+                    served_orders,
+                    used_rows,
                 )
+            )
             continue
 
-        # Order-priority time-stepped heuristics: fifo, edf, random.
+        if policy == "priority_greedy":
+            # Phase 1: Perishables ordered by spoil_deadline (ties by distance) take nearest eligible volunteer.
+            perish_orders = [o for o in remaining_orders if is_perishable[o]]
+            non_perish_orders = [o for o in remaining_orders if not is_perishable[o]]
+            perish_orders.sort(
+                key=lambda o: (
+                    deadlines_min[o],
+                    min(
+                        float(slot_matrix.distance_km[r, o])
+                        for r in slot_rows
+                        if bool(slot_matrix.feasible[r, o])
+                    ),
+                    req_ids[o],
+                )
+            )
+            available_rows = set(slot_rows)
+            assignments.extend(
+                _assign_orders_in_order(
+                    slot_matrix,
+                    available_rows,
+                    perish_orders,
+                    deadlines_min,
+                    served_orders,
+                )
+            )
+            # Phase 2: Remaining eligible volunteers filled by non-perishables via global nearest-pair greedy.
+            used_rows = set(slot_rows) - available_rows
+            assignments.extend(
+                _match_nearest_pairs_in_slot(
+                    slot_matrix,
+                    sorted(available_rows),
+                    non_perish_orders,
+                    req_ids,
+                    deadlines_min,
+                    served_orders,
+                    used_rows,
+                )
+            )
+            continue
+
+        # Order-priority time-stepped heuristics: fifo, edf_basic (ties by ready_time, request_id), random.
         if policy == "fifo":
             ordered_indices = sorted(remaining_orders, key=lambda o: req_ids[o])
-        elif policy == "edf":
+        elif policy == "edf_basic":
             ordered_indices = sorted(
                 remaining_orders,
                 key=lambda o: (deadlines_min[o], ready_min[o], req_ids[o]),
@@ -398,28 +550,16 @@ def run_baseline_policy(
             raise ValueError(f"Unsupported baseline policy: {policy!r}")
 
         available_rows = set(slot_rows)
-        for o_idx in ordered_indices:
-            feasible_rows = [
-                r for r in available_rows if bool(slot_matrix.feasible[r, o_idx])
-            ]
-            if not feasible_rows:
-                continue
-            if policy == "random":
-                assert rng is not None
-                chosen_row = int(feasible_rows[int(rng.integers(0, len(feasible_rows)))])
-            else:
-                chosen_row = min(
-                    feasible_rows,
-                    key=lambda r: (
-                        float(slot_matrix.distance_km[r, o_idx]),
-                        int(slot_matrix.volunteer_ids[slot_matrix.active_vol_slots[r][0]]),
-                    ),
-                )
-            available_rows.remove(chosen_row)
-            served_orders.add(o_idx)
-            assignments.append(
-                _record_from_slot_matrix(slot_matrix, chosen_row, o_idx, deadlines_min)
+        assignments.extend(
+            _assign_orders_in_order(
+                slot_matrix,
+                available_rows,
+                ordered_indices,
+                deadlines_min,
+                served_orders,
+                rng=rng if policy == "random" else None,
             )
+        )
 
     assignments.sort(key=lambda rec: (rec.slot_index, rec.volunteer_id, rec.request_id))
     unassigned = _build_unassigned_list(slot_matrix, served_orders)
@@ -522,15 +662,102 @@ def compute_live_baseline_comparison(
 
 
 def _proportional_urgency_weights(urgency_weight: float) -> dict[str, float]:
-    """Set urgency to urgency_weight and rescale the remaining three weights proportionally."""
-    other_keys = ("distance", "freshness", "capacity")
-    other_base_sum = sum(DEFAULT_WEIGHTS[k] for k in other_keys)
-    remaining = max(0.0, 1.0 - urgency_weight)
-    weights = {
-        k: (DEFAULT_WEIGHTS[k] / other_base_sum) * remaining for k in other_keys
+    """Set urgency to urgency_weight and rescale distance/freshness/capacity proportionally."""
+    return proportional_urgency_weights(urgency_weight, anchor_weights=UNTUNED_WEIGHTS)
+
+
+def select_tuned_urgency_candidate(candidates_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Select optimal urgency candidate strictly from aggregated tuning-seed metrics.
+
+    Fixed selection rule:
+    1. Find the lowest mean ``perishable_spoiled_count`` among candidates.
+    2. Filter to candidates within 0.5 spoiled orders of that minimum.
+    3. Among those, choose the candidate with the lowest ``mean_volunteer_km``
+       (tie-breaking by lower spoiled count, then lower urgency_weight).
+    """
+    if not candidates_rows:
+        raise ValueError("Cannot select tuned candidate from empty tuning table")
+    min_spoiled = min(float(r["mean_perishable_spoiled_count"]) for r in candidates_rows)
+    near_optimal = [
+        r
+        for r in candidates_rows
+        if float(r["mean_perishable_spoiled_count"]) <= min_spoiled + 0.5 + 1e-12
+    ]
+    return min(
+        near_optimal,
+        key=lambda r: (
+            float(r["mean_volunteer_km"]),
+            float(r["mean_perishable_spoiled_count"]),
+            float(r["urgency_weight"]),
+        ),
+    )
+
+
+def run_urgency_tuning(
+    base_orders: pd.DataFrame,
+    base_vols: pd.DataFrame,
+    seeds: list[int] | None = None,
+    candidates: tuple[float, ...] = TUNING_URGENCY_CANDIDATES,
+) -> dict[str, Any]:
+    """Sweep urgency weights on TUNING_SEEDS only and apply the fixed selection rule."""
+    resolved_seeds = list(seeds) if seeds is not None else list(TUNING_SEEDS)
+    if set(resolved_seeds) & set(TEST_SEEDS):
+        raise ValueError("Tuning seeds must never overlap TEST_SEEDS")
+
+    scen_pairs = [
+        build_scenario(base_orders, base_vols, ScenarioConfig(mode="simulated", seed=s))
+        for s in resolved_seeds
+    ]
+    rows: list[dict[str, Any]] = []
+    for urg in candidates:
+        weights = _proportional_urgency_weights(urg)
+        spoiled_vals: list[float] = []
+        saved_pct_vals: list[float] = []
+        km_vals: list[float] = []
+        fresh_vals: list[float] = []
+        for idx, seed in enumerate(resolved_seeds):
+            cfg = ScenarioConfig(mode="simulated", seed=seed)
+            scen_o, scen_v = scen_pairs[idx]
+            res = solve_slot_assignment(scen_v, scen_o, weights=weights, scenario_cfg=cfg)
+            kpis = compute_evaluation_kpis(res, scen_o, scen_v, cfg=cfg)
+            spoiled_vals.append(float(kpis.perishable_spoiled_count))
+            saved_pct_vals.append(float(kpis.perishable_served_pct))
+            km_vals.append(float(kpis.mean_volunteer_km))
+            fresh_vals.append(float(kpis.mean_freshness_at_pickup))
+
+        sp_ci = summarize_with_t_ci(spoiled_vals)
+        sv_ci = summarize_with_t_ci(saved_pct_vals)
+        km_ci = summarize_with_t_ci(km_vals)
+        fr_ci = summarize_with_t_ci(fresh_vals)
+        rows.append(
+            {
+                "urgency_weight": float(urg),
+                "weights": {k: round(v, 4) for k, v in weights.items()},
+                "mean_perishable_spoiled_count": sp_ci["mean"],
+                "spoiled_ci_half_width": sp_ci["ci_half_width"],
+                "mean_perishable_served_pct": sv_ci["mean"],
+                "saved_pct_ci_half_width": sv_ci["ci_half_width"],
+                "mean_volunteer_km": km_ci["mean"],
+                "km_ci_half_width": km_ci["ci_half_width"],
+                "mean_freshness_at_pickup": fr_ci["mean"],
+                "freshness_ci_half_width": fr_ci["ci_half_width"],
+                "selected": False,
+            }
+        )
+
+    chosen = select_tuned_urgency_candidate(rows)
+    for row in rows:
+        row["selected"] = row["urgency_weight"] == chosen["urgency_weight"]
+
+    return {
+        "tuning_seeds": resolved_seeds,
+        "num_seeds": len(resolved_seeds),
+        "simulated": True,
+        "selection_rule": "lowest mean_volunteer_km within 0.5 spoiled of minimum mean_perishable_spoiled_count",
+        "chosen_urgency_weight": chosen["urgency_weight"],
+        "chosen_weights": chosen["weights"],
+        "candidates": rows,
     }
-    weights["urgency"] = urgency_weight
-    return normalize_weights(weights)
 
 
 def run_baseline_experiment(
@@ -696,7 +923,7 @@ def run_evaluation_suite(
     """Run all 4 evaluation experiments and return the complete JSON-serializable report."""
     if base_orders is None or base_vols is None:
         base_orders, base_vols = load_clean_data()
-    resolved_seeds = seeds if seeds is not None else [42 + i for i in range(30)]
+    resolved_seeds = seeds if seeds is not None else list(TEST_SEEDS)
 
     t0 = time.perf_counter()
     baselines = run_baseline_experiment(base_orders, base_vols, resolved_seeds)

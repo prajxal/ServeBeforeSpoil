@@ -17,9 +17,9 @@ def test_export_tableau_csvs_counts_and_schema(tmp_path: Path) -> None:
         "volunteers.csv": 50,
         "slot_grid.csv": 800,
         "route_lines.csv": 987,
-        "baseline_comparison.csv": 60,
+        "baseline_comparison.csv": 70,
         "urgency_sweep.csv": 11,
-        "supply_sweep.csv": 30,
+        "supply_sweep.csv": 35,
         "ablation.csv": 5,
     }
 

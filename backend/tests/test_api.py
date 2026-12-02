@@ -283,7 +283,9 @@ def test_evaluation_endpoints_serve_cached_json_and_live() -> None:
     b_data = baselines.json()
     assert b_data["num_seeds"] == 30
     assert "slot_lsa" in b_data["methods"]
-    assert "edf" in b_data["methods"]
+    assert "edf_basic" in b_data["methods"]
+    assert "priority_greedy" in b_data["methods"]
+    assert "lexi_reference" not in b_data["methods"]
 
     sweep = client.get("/evaluation/sweep")
     assert sweep.status_code == 200
@@ -302,11 +304,13 @@ def test_evaluation_endpoints_serve_cached_json_and_live() -> None:
     assert set(live.json()["policies"].keys()) == {
         "fifo",
         "nearest_greedy",
-        "edf",
+        "edf_basic",
+        "priority_greedy",
         "random",
         "rounds_hungarian",
         "slot_lsa",
     }
+    assert "lexi_reference" not in live.json()["policies"]
 
 
 def test_api_serves_from_tmp_dir_with_only_raw_csvs(

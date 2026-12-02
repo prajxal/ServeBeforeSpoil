@@ -196,12 +196,13 @@ def solve_slot_assignment(
     orders_df: pd.DataFrame,
     weights: Mapping[str, float] | None = None,
     scenario_cfg: ScenarioConfig | None = None,
+    perishable_skip_penalty: float = 0.0,
 ) -> SlotAssignmentResult:
     """Solve the exact global (volunteer, slot) -> order assignment via one linear_sum_assignment call.
 
-    Appends one dummy 'skip' row per order (cost 1.0 on its own column, 1e6 elsewhere) so
-    minimizing total cost exactly maximizes the sum of total_score over all feasible served
-    pairs while respecting hard availability, ready-time, spoilage-deadline, and capacity bounds.
+    Appends one dummy 'skip' row per order (cost 1.0 on its own column, plus optional
+    perishable_skip_penalty M for lexicographic experiment references, and infeasible cost
+    elsewhere) so minimizing total cost maximizes total_score over feasible served pairs.
     """
     t0 = time.perf_counter()
     cfg = scenario_cfg if scenario_cfg is not None else ScenarioConfig()
@@ -230,15 +231,26 @@ def solve_slot_assignment(
             solve_time_ms=round((time.perf_counter() - t0) * 1000.0, 2),
         )
 
+    # Ensure infeasible entries always strictly dominate skipping all perishable orders.
+    infeasible_cost = INFEASIBLE_COST
+    if perishable_skip_penalty > 0.0:
+        infeasible_cost = max(
+            INFEASIBLE_COST, (SKIP_COST + perishable_skip_penalty + 10.0) * max(1, n_orders)
+        )
+
     # Build (R + N) x N cost matrix: R active (v, s) rows + N per-order dummy skip rows.
-    cost_matrix = np.full((n_rows + n_orders, n_orders), INFEASIBLE_COST, dtype=np.float64)
+    cost_matrix = np.full((n_rows + n_orders, n_orders), infeasible_cost, dtype=np.float64)
     if n_rows > 0:
         real_costs = np.where(
-            slot_matrix.feasible, 1.0 - slot_matrix.total_score, INFEASIBLE_COST
+            slot_matrix.feasible, 1.0 - slot_matrix.total_score, infeasible_cost
         )
         cost_matrix[:n_rows, :] = real_costs
     diag_idx = np.arange(n_orders, dtype=np.int64)
-    cost_matrix[n_rows + diag_idx, diag_idx] = SKIP_COST
+    skip_costs = np.full(n_orders, SKIP_COST, dtype=np.float64)
+    if perishable_skip_penalty > 0.0:
+        is_perishable = orders_df["perishable"].to_numpy(dtype=bool)
+        skip_costs = np.where(is_perishable, SKIP_COST + perishable_skip_penalty, SKIP_COST)
+    cost_matrix[n_rows + diag_idx, diag_idx] = skip_costs
 
     row_ind, col_ind = linear_sum_assignment(cost_matrix)
 

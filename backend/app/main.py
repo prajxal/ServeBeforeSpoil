@@ -721,7 +721,7 @@ def _get_evaluation_report() -> dict:
     "/evaluation/baselines",
     tags=["evaluation"],
     summary="Get 30-seed baseline comparison",
-    description="Returns cached mean and 95% Student's t confidence intervals for all 6 policies over 30 simulated scenario seeds.",
+    description="Returns cached mean and 95% Student's t confidence intervals for all 7 policies over 30 simulated scenario seeds.",
 )
 def get_evaluation_baselines() -> dict:
     return _get_evaluation_report()["baselines"]
@@ -760,8 +760,8 @@ def get_evaluation_ablation() -> dict:
 @app.get(
     "/evaluation/live",
     tags=["evaluation"],
-    summary="Get live single-run comparison across all 6 policies",
-    description="Computes or returns cached single-scenario KPIs for all 6 policies on the active or specified run_id.",
+    summary="Get live single-run comparison across all 7 policies",
+    description="Computes or returns cached single-scenario KPIs for all 7 policies on the active or specified run_id.",
 )
 def get_evaluation_live(
     run_id: str | None = Query(

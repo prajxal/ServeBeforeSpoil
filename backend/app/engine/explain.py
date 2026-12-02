@@ -315,26 +315,28 @@ def _format_assigned_summary(
     cf = top_alt.counterfactual
     alt_slot_str = top_alt.slot_start.strftime("%H:%M")
 
-    impact_parts: list[str] = [f"{cf.delta_total_score:+.3f} total score"]
+    extra_parts: list[str] = []
     if cf.delta_perishables_spoiled > 0:
-        impact_parts.append(f"+{cf.delta_perishables_spoiled} perishable spoiled")
+        extra_parts.append(f"+{cf.delta_perishables_spoiled} perishable spoiled")
     elif cf.delta_perishables_spoiled < 0:
-        impact_parts.append(f"{cf.delta_perishables_spoiled} perishable spoiled")
+        extra_parts.append(f"{cf.delta_perishables_spoiled} perishable spoiled")
     if abs(cf.delta_mean_km) >= 0.01:
-        impact_parts.append(f"{cf.delta_mean_km:+.2f} km/volunteer")
-    impact_text = ", ".join(impact_parts)
+        extra_parts.append(f"{cf.delta_mean_km:+.2f} km/volunteer")
+    extra_text = f" ({', '.join(extra_parts)})" if extra_parts else ""
+    score_drop = abs(cf.delta_total_score)
 
     if top_alt.total_score - chosen.total_score > 1e-4:
         return (
             f"Order #{request_id} went to V{chosen.volunteer_id} at {slot_str} "
             f"(score {chosen.total_score:.3f}) instead of individually higher-scoring "
             f"V{top_alt.volunteer_id} ({top_alt.total_score:.3f} at {alt_slot_str}) because "
-            f"forcing V{top_alt.volunteer_id} incurs a counterfactual cost of {impact_text}."
+            f"forcing V{top_alt.volunteer_id} would reduce total score by {score_drop:.3f}{extra_text}."
         )
     return (
         f"Order #{request_id} went to V{chosen.volunteer_id} at {slot_str} "
         f"(score {chosen.total_score:.3f}), outscoring next-best V{top_alt.volunteer_id} "
-        f"({top_alt.total_score:.3f} at {alt_slot_str}; counterfactual impact: {impact_text})."
+        f"({top_alt.total_score:.3f} at {alt_slot_str}; forcing V{top_alt.volunteer_id} "
+        f"would reduce total score by {score_drop:.3f}{extra_text})."
     )
 
 

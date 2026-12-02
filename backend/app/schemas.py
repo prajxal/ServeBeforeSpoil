@@ -141,7 +141,7 @@ class AssignmentRequest(BaseModel):
             "Optional component weights dict with keys 'distance', 'freshness', 'capacity', "
             "and 'urgency'. Weights are normalized to sum to 1.0."
         ),
-        examples=[{"distance": 0.35, "freshness": 0.25, "capacity": 0.20, "urgency": 0.20}],
+        examples=[{"distance": 0.2406, "freshness": 0.1719, "capacity": 0.1375, "urgency": 0.45}],
     )
     scenario: ScenarioConfigIn | None = Field(
         default=None,

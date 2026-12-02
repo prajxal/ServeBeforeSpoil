@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -16,10 +17,22 @@ from app.engine.evaluation import (
     KPI_KEYS,
     compute_evaluation_kpis,
     compute_gini,
+    compute_perishable_upper_bound,
     run_baseline_experiment,
     run_baseline_policy,
+    run_urgency_tuning,
+    select_tuned_urgency_candidate,
+    solve_lexi_reference,
 )
-from app.engine.scenario import ScenarioConfig, build_scenario, build_slot_grid, is_feasible
+from app.engine.scenario import (
+    TEST_SEEDS,
+    TUNING_SEEDS,
+    ScenarioConfig,
+    build_scenario,
+    build_slot_grid,
+    is_feasible,
+)
+from app.engine.scoring import DEFAULT_WEIGHTS, UNTUNED_WEIGHTS
 
 
 def _tiny_dataset() -> tuple[pd.DataFrame, pd.DataFrame, ScenarioConfig]:
@@ -264,8 +277,12 @@ class TestBaselinesAndEvaluationSchema:
         assert numbers_path.exists()
         assert results_md.exists()
 
+        md_text = results_md.read_text(encoding="utf-8")
+        assert md_text.count("```") % 2 == 0, "Unclosed code fence in RESULTS.md"
+
         numbers = json.loads(numbers_path.read_text(encoding="utf-8"))
-        assert len(numbers) >= 200
+        assert len(numbers) >= 300
+        assert not any("cohen_dz" in k for k in numbers.keys())
         for key, entry in numbers.items():
             assert isinstance(key, str) and "." in key
             assert "value" in entry
@@ -274,34 +291,144 @@ class TestBaselinesAndEvaluationSchema:
                 "seeds",
                 "scenario_id",
                 "git_commit",
+                "git_describe",
             }
+
+        baseline_csv = pd.read_csv(results_dir / "tables" / "baseline_comparison.csv")
+        assert "Served %" not in baseline_csv.columns
+        assert "Slot Util" not in baseline_csv.columns
+        assert "Load Gini" not in baseline_csv.columns
+        assert set(baseline_csv["Method"]) >= {
+            "slot_lsa",
+            "slot_lsa_untuned",
+            "priority_greedy",
+            "edf_basic",
+            "lexi_reference",
+            "perishable_upper_bound",
+        }
 
         for stem in (
             "dataset_description",
             "scenario_parameters",
+            "tuning",
             "baseline_comparison",
+            "win_counts",
+            "appendix_wilcoxon",
             "weight_ablation",
             "supply_sensitivity",
             "runtime",
             "shelf_life_sensitivity",
-            "paired_comparison",
             "scalability",
             "hourly_perishables",
-            "load_balance",
+            "idle_slots",
         ):
             for ext in (".csv", ".md", ".tex"):
                 assert (results_dir / "tables" / f"{stem}{ext}").exists()
 
         for fig_stem in (
             "fig1_baseline_comparison",
-            "fig2_urgency_tradeoff",
+            "fig2_pareto_tradeoff",
             "fig3_supply_sensitivity",
             "fig4_paired_differences",
             "fig5_dispatch_timeline",
             "fig6_scalability",
+            "fig7_pct_upper_bound",
         ):
             assert (results_dir / "figures" / f"{fig_stem}.png").exists()
             assert (results_dir / "figures" / f"{fig_stem}.svg").exists()
 
-        assert (results_dir / "figures" / "fig7_map_screenshot.png").exists()
-        assert (results_dir / "figures" / "fig8_explain_panel_screenshot.png").exists()
+        assert (results_dir / "figures" / "fig8_map_screenshot.png").exists()
+        assert (results_dir / "figures" / "fig9_explain_panel_screenshot.png").exists()
+
+
+class TestPrincipledEvaluationInvariants:
+    def test_tuning_and_test_seeds_disjoint(self) -> None:
+        assert len(TUNING_SEEDS) == 30
+        assert len(TEST_SEEDS) == 30
+        assert TUNING_SEEDS == tuple(range(100, 130))
+        assert TEST_SEEDS == tuple(range(42, 72))
+        assert not (set(TUNING_SEEDS) & set(TEST_SEEDS))
+
+    def test_tuning_rule_deterministic_and_picks_documented_candidate(self) -> None:
+        synthetic_candidates = [
+            {"urgency_weight": 0.20, "mean_perishable_spoiled_count": 5.0, "mean_volunteer_km": 68.0},
+            {"urgency_weight": 0.35, "mean_perishable_spoiled_count": 0.45, "mean_volunteer_km": 71.0},
+            {"urgency_weight": 0.45, "mean_perishable_spoiled_count": 0.0, "mean_volunteer_km": 72.5},
+        ]
+        # 0.45 is within 0.5 of min_spoiled=0.0, and 0.35 is also within 0.5 -> lower km wins!
+        picked = select_tuned_urgency_candidate(synthetic_candidates)
+        assert picked["urgency_weight"] == 0.35
+
+        orders_df, vols_df = load_clean_data()
+        rep1 = run_urgency_tuning(orders_df, vols_df, seeds=list(TUNING_SEEDS[:5]))
+        rep2 = run_urgency_tuning(orders_df, vols_df, seeds=list(TUNING_SEEDS[:5]))
+        assert rep1 == rep2
+
+        # Documented single-source-of-truth default urgency weight matches full TUNING_SEEDS outcome.
+        assert DEFAULT_WEIGHTS["urgency"] == pytest.approx(0.45)
+
+    def test_priority_greedy_upper_bound_and_lexi_reference(self) -> None:
+        orders_df, vols_df = load_clean_data()
+        for seed in (42, 43, 44):
+            cfg = ScenarioConfig(mode="simulated", seed=seed)
+            scen_o, scen_v = build_scenario(orders_df, vols_df, cfg)
+            vol_map = {int(r.volunteer_id): r for r in scen_v.itertuples(index=False)}
+            order_map = {int(r.request_id): r for r in scen_o.itertuples(index=False)}
+            total_p = int(scen_o["perishable"].sum())
+
+            ub = compute_perishable_upper_bound(scen_v, scen_o, scenario_cfg=cfg)
+            lexi_res = solve_lexi_reference(scen_v, scen_o, weights=DEFAULT_WEIGHTS, scenario_cfg=cfg)
+            lexi_kpis = compute_evaluation_kpis(lexi_res, scen_o, scen_v, cfg=cfg)
+            lexi_served_p = total_p - lexi_kpis.perishable_spoiled_count
+            assert lexi_served_p == ub
+
+            pg_res = run_baseline_policy("priority_greedy", scen_v, scen_o, cfg=cfg)
+            seen_orders: set[int] = set()
+            seen_vs: set[tuple[int, int]] = set()
+            for a in pg_res.assignments:
+                assert a.request_id not in seen_orders
+                seen_orders.add(a.request_id)
+                assert (a.volunteer_id, a.slot_index) not in seen_vs
+                seen_vs.add((a.volunteer_id, a.slot_index))
+                v_row = vol_map[a.volunteer_id]
+                o_row = order_map[a.request_id]
+                assert is_feasible(
+                    v_row.availability,
+                    int(v_row.capacity),
+                    (a.slot_start, a.slot_end),
+                    o_row.ready_time,
+                    o_row.spoil_deadline,
+                    int(o_row.quantity),
+                )
+
+            untuned_res = run_baseline_policy(
+                "slot_lsa", scen_v, scen_o, cfg=cfg, weights=UNTUNED_WEIGHTS
+            )
+            all_results = [
+                run_baseline_policy(p, scen_v, scen_o, cfg=cfg, random_seed=seed + 1000)
+                for p in ALL_POLICIES
+            ] + [untuned_res]
+
+            for r in all_results:
+                k = compute_evaluation_kpis(r, scen_o, scen_v, cfg=cfg)
+                p_served = total_p - k.perishable_spoiled_count
+                assert ub >= p_served
+                assert lexi_kpis.perishable_spoiled_count <= k.perishable_spoiled_count
+
+    def test_generate_results_refuses_dirty_tree(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        results_pkg = str(Path(__file__).resolve().parents[2] / "docs" / "results")
+        if results_pkg not in sys.path:
+            sys.path.insert(0, results_pkg)
+        import generate_results  # type: ignore[import-not-found]
+
+        monkeypatch.setattr(
+            generate_results.subprocess,
+            "check_output",
+            lambda cmd, **_kw: "deadbeef-dirty\n" if "describe" in cmd else "deadbeef\n",
+        )
+        with pytest.raises(RuntimeError, match="dirty"):
+            generate_results._git_provenance(allow_dirty=False)
+
+        commit, desc = generate_results._git_provenance(allow_dirty=True)
+        assert commit == "deadbeef"
+        assert desc == "deadbeef-dirty"

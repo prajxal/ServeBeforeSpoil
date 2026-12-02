@@ -118,6 +118,9 @@ class TestCounterfactualOptimalityAndExactness:
                 )
                 assert exp.status == "assigned"
                 assert exp.chosen is not None
+                assert "counterfactual cost of -" not in exp.summary
+                if any(a.feasible and a.counterfactual is not None for a in exp.alternatives):
+                    assert "would reduce total score by " in exp.summary
                 contrib_sum = sum(exp.chosen.contributions.to_dict().values())
                 assert contrib_sum == pytest.approx(exp.chosen.total_score, abs=1e-4)
 
