@@ -170,10 +170,10 @@ def export_explainability_panel(
 
     fig.suptitle(
         f"Match Explanation: Order #{explain['request_id']}  |  "
-        f"Assigned to Volunteer V{chosen['volunteer_id']} (Round {explain['round_number']})\n"
+        f"Assigned to Volunteer V{chosen['volunteer_id']} (Slot {explain['slot_start'][:5]}, Wave {explain['wave']})\n"
         f"Quantity: {order['quantity']}  •  "
         f"{'Perishable' if order['perishable'] else 'Non-Perishable'}  •  "
-        f"Distance to Pickup: {chosen['distance_km']:.2f} km  •  "
+        f"Route Distance: {chosen['distance_km']:.2f} km  •  "
         f"Composite Total Score: {chosen['total_score']:.3f}",
         fontsize=11.5,
         fontweight="bold",
@@ -182,11 +182,11 @@ def export_explainability_panel(
 
     # Top-left: Chosen volunteer component horizontal bar chart
     ax_bar = fig.add_subplot(gs[:, 0])
-    comp_names = ["Order Urgency", "Capacity Match", "Time-Window Fit", "Proximity (Distance)"]
+    comp_names = ["Order Urgency", "Capacity Match", "Freshness", "Proximity (Distance)"]
     comp_vals = [
         chosen["urgency_score"],
         chosen["capacity_score"],
-        chosen["time_fit_score"],
+        chosen["freshness_score"],
         chosen["distance_score"],
     ]
     comp_colors = ["#d97706", "#7c3aed", "#059669", "#2563eb"]
@@ -209,7 +209,7 @@ def export_explainability_panel(
     rows = [
         ["Total Score", f"{chosen['total_score']:.3f}"] + [f"{ru['total_score']:.3f}" for ru in runner_ups],
         ["Proximity", f"{chosen['distance_score']:.3f}"] + [f"{ru['distance_score']:.3f}" for ru in runner_ups],
-        ["Time Fit", f"{chosen['time_fit_score']:.3f}"] + [f"{ru['time_fit_score']:.3f}" for ru in runner_ups],
+        ["Freshness", f"{chosen['freshness_score']:.3f}"] + [f"{ru['freshness_score']:.3f}" for ru in runner_ups],
         ["Capacity", f"{chosen['capacity_score']:.3f}"] + [f"{ru['capacity_score']:.3f}" for ru in runner_ups],
         ["Urgency", f"{chosen['urgency_score']:.3f}"] + [f"{ru['urgency_score']:.3f}" for ru in runner_ups],
     ]
@@ -289,15 +289,15 @@ def main() -> None:
         order_by_id = {o["request_id"]: o for o in orders}
         target_order_id = args.order_id
         if target_order_id is None:
-            perishable_r1 = next(
+            perishable_w1 = next(
                 (
                     a["request_id"]
                     for a in assignments
-                    if a["round_number"] == 1 and order_by_id[a["request_id"]]["perishable"]
+                    if a["wave"] == 1 and order_by_id[a["request_id"]]["perishable"]
                 ),
                 assignments[0]["request_id"],
             )
-            target_order_id = perishable_r1
+            target_order_id = perishable_w1
 
         explain = client.get_json(f"/assignments/{target_order_id}/explain")
     finally:

@@ -1,4 +1,4 @@
-"""Integration tests for FastAPI endpoints, CORS, OpenAPI docs, and explanations."""
+"""Integration tests for FastAPI endpoints, scenario config, LRU run cache, and explanations."""
 
 from __future__ import annotations
 
@@ -24,13 +24,22 @@ def test_list_orders_paginated_and_filtered() -> None:
     assert data["page_size"] == 10
     assert len(data["items"]) == 10
     first = data["items"][0]
-    assert {"request_id", "pickup_earliest", "urgency_score"} <= set(first.keys())
+    assert {
+        "request_id",
+        "ready_time",
+        "spoil_deadline",
+        "shelf_life_min",
+        "simulated",
+        "urgency_score",
+    } <= set(first.keys())
+    assert first["simulated"] is True
 
     perishable_resp = client.get("/orders?page=1&page_size=200&perishable=true")
     assert perishable_resp.status_code == 200
     perishable_data = perishable_resp.json()
     assert perishable_data["total"] == 89
     assert all(item["perishable"] is True for item in perishable_data["items"])
+    assert all(item["shelf_life_min"] in {90, 120, 180, 240} for item in perishable_data["items"])
 
 
 def test_list_volunteers_paginated() -> None:
@@ -44,56 +53,92 @@ def test_list_volunteers_paginated() -> None:
     assert {"start", "end"} <= set(data["items"][0]["availability"][0].keys())
 
 
-def test_post_assignments_default_and_custom_weights() -> None:
-    # Default weights (no body)
+def test_post_assignments_default_custom_and_dataset_as_is() -> None:
+    # Default simulated scenario and default weights
     default_resp = client.post("/assignments")
     assert default_resp.status_code == 200
     default_data = default_resp.json()
-    assert default_data["total_assigned"] == 500
-    assert default_data["rounds_executed"] == 10
-    assert default_data["unassigned_request_ids"] == []
-    sample = default_data["assignments"][0]
-    assert {"total_score", "distance_score", "time_fit_score", "capacity_score", "urgency_score"} <= set(
-        sample.keys()
-    )
-    assert len(sample["runner_ups"]) == 2
+    assert default_data["run_id"]
+    assert default_data["scenario"]["mode"] == "simulated"
+    assert default_data["scenario"]["simulated"] is True
+    assert default_data["total_slots"] == 16
+    assert default_data["feasible_edges"] > 0
+    assert default_data["solve_time_ms"] < 2000.0
+    assert default_data["total_assigned"] + default_data["total_unassigned"] == 500
+    assert len(default_data["assignments"]) == default_data["total_assigned"]
+    assert len(default_data["unassigned"]) == default_data["total_unassigned"]
 
-    # Custom weights + single round
-    custom_resp = client.post(
+    sample = default_data["assignments"][0]
+    assert {
+        "volunteer_id",
+        "request_id",
+        "slot_start",
+        "slot_index",
+        "wave",
+        "total_score",
+        "distance_score",
+        "freshness_score",
+        "capacity_score",
+        "urgency_score",
+        "distance_km",
+        "minutes_to_deadline",
+    } <= set(sample.keys())
+    assert sample["wave"] == sample["slot_index"] + 1
+    assert len(sample["runner_ups"]) <= 2
+
+    # Custom weights + dataset_as_is scenario
+    as_is_resp = client.post(
         "/assignments",
         json={
-            "weights": {"distance": 0.7, "time_fit": 0.2, "capacity": 0.1, "urgency": 0.0},
-            "max_rounds": 1,
+            "weights": {"distance": 0.7, "freshness": 0.2, "capacity": 0.1, "urgency": 0.0},
+            "scenario": {"mode": "dataset_as_is", "slot_minutes": 60},
         },
     )
-    assert custom_resp.status_code == 200
-    custom_data = custom_resp.json()
-    assert custom_data["rounds_executed"] == 1
-    assert custom_data["total_assigned"] == 50
-    assert len(custom_data["unassigned_request_ids"]) == 450
-    assert custom_data["weights"]["urgency"] == 0.0
+    assert as_is_resp.status_code == 200
+    as_is_data = as_is_resp.json()
+    assert as_is_data["run_id"] != default_data["run_id"]
+    assert as_is_data["scenario"]["mode"] == "dataset_as_is"
+    assert as_is_data["scenario"]["simulated"] is False
+    assert as_is_data["total_slots"] == 8
+    assert as_is_data["weights"]["urgency"] == 0.0
 
-    # Restore full default assignment for subsequent tests
-    restore_resp = client.post("/assignments")
-    assert restore_resp.status_code == 200
+    # /orders with dataset_as_is run_id echoes non-simulated fields
+    orders_as_is = client.get(f"/orders?page=1&page_size=5&run_id={as_is_data['run_id']}")
+    assert orders_as_is.status_code == 200
+    assert all(item["simulated"] is False for item in orders_as_is.json()["items"])
+
+    # Restore default run as latest
+    assert client.post("/assignments").status_code == 200
 
 
-def test_post_assignments_invalid_weights_returns_422() -> None:
-    resp = client.post(
+def test_post_assignments_invalid_weights_or_scenario_returns_422() -> None:
+    bad_weights = client.post(
         "/assignments",
-        json={"weights": {"distance": 0.0, "time_fit": 0.0, "capacity": 0.0, "urgency": 0.0}},
+        json={"weights": {"distance": 0.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0}},
     )
-    assert resp.status_code == 422
+    assert bad_weights.status_code == 422
+
+    bad_scenario = client.post(
+        "/assignments",
+        json={"scenario": {"day_start": "17:00", "day_end": "09:00"}},
+    )
+    assert bad_scenario.status_code == 422
 
 
 def test_explain_assignment_and_not_found() -> None:
-    client.post("/assignments")
-    resp = client.get("/assignments/342/explain")
+    assign_data = client.post("/assignments").json()
+    first_assigned_id = assign_data["assignments"][0]["request_id"]
+    run_id = assign_data["run_id"]
+
+    resp = client.get(f"/assignments/{first_assigned_id}/explain?run_id={run_id}")
     assert resp.status_code == 200
     data = resp.json()
-    assert data["request_id"] == 342
+    assert data["run_id"] == run_id
+    assert data["request_id"] == first_assigned_id
+    assert data["wave"] == data["slot_index"] + 1
     assert data["chosen"]["volunteer_id"] >= 1
-    assert len(data["runner_ups"]) == 2
+    assert "freshness_score" in data["chosen"]
+    assert len(data["runner_ups"]) <= 2
     for idx, runner_up in enumerate(data["runner_ups"]):
         assert runner_up["rank"] == idx + 2
         assert f"Volunteer V{runner_up['volunteer_id']} ranked" in runner_up["reason"]
@@ -102,16 +147,50 @@ def test_explain_assignment_and_not_found() -> None:
     assert missing.status_code == 404
 
 
-def test_metrics_endpoint() -> None:
-    client.post("/assignments")
-    resp = client.get("/metrics")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["pct_orders_assigned"] == 100.0
-    assert 0.0 <= data["avg_distance_score"] <= 1.0
-    assert data["pct_perishable_within_pickup_window"] == 100.0
-    assert data["volunteer_utilization_rate"] == 100.0
-    assert 0.0 < data["avg_capacity_utilization_pct"] <= 100.0
+def test_metrics_endpoint_and_run_cache_lru_eviction() -> None:
+    first_run = client.post(
+        "/assignments",
+        json={"weights": {"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0}},
+    ).json()
+    first_run_id = first_run["run_id"]
+
+    # Query metrics for default or explicit run_id
+    metrics_resp = client.get(f"/metrics?run_id={first_run_id}")
+    assert metrics_resp.status_code == 200
+    m = metrics_resp.json()
+    assert m["run_id"] == first_run_id
+    assert m["simulated"] is True
+    assert 0.0 < m["pct_orders_assigned"] <= 100.0
+    assert 0.0 <= m["avg_distance_score"] <= 1.0
+    assert 0.0 <= m["pct_perishable_within_pickup_window"] <= 100.0
+    assert 0.0 < m["volunteer_utilization_rate"] <= 100.0
+    assert 0.0 < m["avg_capacity_utilization_pct"] <= 100.0
+    assert m["assigned_orders"] + m["unassigned_orders"] == 500
+
+    # Push 32 more distinct runs so the 32-entry LRU evicts first_run_id.
+    run_ids: list[str] = []
+    for i in range(1, 33):
+        r = client.post(
+            "/assignments",
+            json={
+                "weights": {
+                    "distance": 0.5,
+                    "freshness": 0.1 + i * 0.01,
+                    "capacity": 0.2,
+                    "urgency": 0.2,
+                }
+            },
+        )
+        assert r.status_code == 200
+        run_ids.append(r.json()["run_id"])
+
+    # Evicted run returns 404, while all 32 latest runs remain cached.
+    assert client.get(f"/metrics?run_id={first_run_id}").status_code == 404
+    assert client.get(f"/metrics?run_id={run_ids[0]}").status_code == 200
+    assert client.get(f"/metrics?run_id={run_ids[-1]}").status_code == 200
+
+    # Restore default run as latest
+    assert client.post("/assignments").status_code == 200
 
 
 def test_cors_and_openapi_docs() -> None:
@@ -183,6 +262,7 @@ def test_api_serves_from_tmp_dir_with_only_raw_csvs(
         caplog.clear()
         app.state._state.pop("orders_df", None)
         app.state._state.pop("volunteers_df", None)
+        app.state._state.pop("run_cache", None)
         with caplog.at_level(logging.WARNING, logger="app.main"):
             second_resp = client.get("/orders?page=1&page_size=10")
         assert second_resp.status_code == 200
