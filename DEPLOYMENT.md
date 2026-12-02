@@ -1,12 +1,17 @@
 # ServeBeforeSpoil Deployment Guide
 
-## Option 1: One-Command Local Run with Docker Compose
+## Option 1: Local Run
 
-From the repository root (`servebeforespoil/`):
+### 1A. One-Command Run with Docker Compose
+
+From the repository root:
 
 ```bash
 docker compose up --build
+# or: make up
 ```
+
+The backend Dockerfile copies the vendored raw CSVs (`backend/data/raw/`) and builds `orders.parquet` and `volunteers.parquet` during image build (`python -m app.engine.cleaning`).
 
 - **Dashboard UI**: `http://localhost:3000`
 - **FastAPI Swagger Docs**: `http://localhost:8000/docs`
@@ -15,23 +20,45 @@ Stop and remove containers with:
 
 ```bash
 docker compose down
+# or: make down
 ```
+
+### 1B. Native Local Run (Without Docker)
+
+From the repository root:
+
+```bash
+make setup
+make data
+```
+
+Then run the backend and frontend in separate terminals:
+
+```bash
+make dev-backend
+make dev-frontend
+```
+
+- **Dashboard UI**: `http://localhost:5173`
+- **FastAPI Swagger Docs**: `http://localhost:8000/docs`
+
+> **Note:** Even if `make data` is skipped, the backend automatically generates the Parquet files from `backend/data/raw/` on first request and logs a warning.
 
 ---
 
 ## Option 2: Free Cloud Hosting Fallback (Render + Vercel / Netlify)
 
-If you do not want to run Docker on exam day, you can deploy the backend to **Render** (free tier) and the frontend to **Vercel** or **Netlify** (free tier).
+If you do not want to run Docker, you can deploy the backend to **Render** (free tier) and the frontend to **Vercel** or **Netlify** (free tier).
 
 ### 1. Deploy Backend on Render
-1. Push the `servebeforespoil` repository to GitHub (if you need `orders.parquet` / `volunteers.parquet` built during deploy, run `fetch_data.py` + `cleaning.py` in the build command).
+1. Push your repository to GitHub (the raw FoodGo CSVs are vendored in `backend/data/raw/`, so no external data fetch is required).
 2. In Render, click **New + -> Web Service** and connect your repository.
 3. Configure:
    - **Root Directory**: `backend`
    - **Runtime**: `Python 3`
    - **Build Command**:
      ```bash
-     pip install -r requirements.txt && python data/raw/fetch_data.py && python -m app.engine.cleaning
+     pip install -r requirements.txt && python -m app.engine.cleaning
      ```
    - **Start Command**:
      ```bash
