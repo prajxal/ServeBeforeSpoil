@@ -1,4 +1,4 @@
-"""Pairwise candidate scoring for (volunteer, order) matching."""
+"""Pairwise and slot-aware candidate scoring for (volunteer, order) matching."""
 
 from __future__ import annotations
 
@@ -9,11 +9,13 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from app.engine.scenario import ScenarioConfig, compute_feasibility_matrix, time_to_minutes
+
 EARTH_RADIUS_KM = 6371.0
-WEIGHT_KEYS = ("distance", "time_fit", "capacity", "urgency")
+WEIGHT_KEYS = ("distance", "freshness", "capacity", "urgency")
 DEFAULT_WEIGHTS: dict[str, float] = {
     "distance": 0.35,
-    "time_fit": 0.25,
+    "freshness": 0.25,
     "capacity": 0.20,
     "urgency": 0.20,
 }
@@ -21,13 +23,13 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 
 @dataclass(frozen=True)
 class ScoreMatrix:
-    """Vectorized (V x O) component and composite score matrices."""
+    """Vectorized (V x O) component and composite score matrices for the baseline solver."""
 
     volunteer_ids: np.ndarray
     request_ids: np.ndarray
     distance_km: np.ndarray
     distance_score: np.ndarray
-    time_fit_score: np.ndarray
+    freshness_score: np.ndarray
     capacity_score: np.ndarray
     urgency_score: np.ndarray
     total_score: np.ndarray
@@ -44,12 +46,30 @@ class ScoreMatrix:
                 "request_id": req_grid,
                 "distance_km": self.distance_km.ravel(),
                 "distance_score": self.distance_score.ravel(),
-                "time_fit_score": self.time_fit_score.ravel(),
+                "freshness_score": self.freshness_score.ravel(),
                 "capacity_score": self.capacity_score.ravel(),
                 "urgency_score": self.urgency_score.ravel(),
                 "total_score": self.total_score.ravel(),
             }
         )
+
+
+@dataclass(frozen=True)
+class SlotScoreMatrix:
+    """Vectorized (active_vol_slot x O) score matrices and feasibility mask."""
+
+    volunteer_ids: np.ndarray
+    request_ids: np.ndarray
+    slots: list[tuple[dt.time, dt.time]]
+    active_vol_slots: list[tuple[int, int]]
+    feasible: np.ndarray
+    distance_km: np.ndarray
+    distance_score: np.ndarray
+    freshness_score: np.ndarray
+    capacity_score: np.ndarray
+    urgency_score: np.ndarray
+    total_score: np.ndarray
+    weights: dict[str, float]
 
 
 def normalize_weights(weights: Mapping[str, float] | None) -> dict[str, float]:
@@ -76,16 +96,16 @@ def normalize_weights(weights: Mapping[str, float] | None) -> dict[str, float]:
 
 
 def haversine_matrix_km(
-    vol_lats: np.ndarray,
-    vol_lons: np.ndarray,
-    order_lats: np.ndarray,
-    order_lons: np.ndarray,
+    lat1_arr: np.ndarray,
+    lon1_arr: np.ndarray,
+    lat2_arr: np.ndarray,
+    lon2_arr: np.ndarray,
 ) -> np.ndarray:
-    """Compute pairwise haversine distances (km) of shape (len(vols), len(orders))."""
-    lat1 = np.radians(vol_lats)[:, None]
-    lon1 = np.radians(vol_lons)[:, None]
-    lat2 = np.radians(order_lats)[None, :]
-    lon2 = np.radians(order_lons)[None, :]
+    """Compute pairwise haversine distances (km) of shape (len(1), len(2))."""
+    lat1 = np.radians(lat1_arr)[:, None]
+    lon1 = np.radians(lon1_arr)[:, None]
+    lat2 = np.radians(lat2_arr)[None, :]
+    lon2 = np.radians(lon2_arr)[None, :]
 
     dlat = lat2 - lat1
     dlon = lon2 - lon1
@@ -94,27 +114,48 @@ def haversine_matrix_km(
     return 2.0 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(a))
 
 
-def _time_to_minutes(t: dt.time) -> int:
-    return t.hour * 60 + t.minute
+def compute_route_distance_km(
+    volunteers_df: pd.DataFrame,
+    orders_df: pd.DataFrame,
+    use_end_location: bool = True,
+) -> np.ndarray:
+    """Compute (V x O) route distance in km: start->pickup (+ dropoff->end if enabled)."""
+    start_to_pickup = haversine_matrix_km(
+        volunteers_df["start_lat"].to_numpy(dtype=np.float64),
+        volunteers_df["start_lon"].to_numpy(dtype=np.float64),
+        orders_df["pickup_lat"].to_numpy(dtype=np.float64),
+        orders_df["pickup_lon"].to_numpy(dtype=np.float64),
+    )
+    if not use_end_location:
+        return start_to_pickup
+
+    dropoff_to_end = haversine_matrix_km(
+        volunteers_df["end_lat"].to_numpy(dtype=np.float64),
+        volunteers_df["end_lon"].to_numpy(dtype=np.float64),
+        orders_df["dropoff_lat"].to_numpy(dtype=np.float64),
+        orders_df["dropoff_lon"].to_numpy(dtype=np.float64),
+    )
+    return start_to_pickup + dropoff_to_end
 
 
-def _compute_time_fit_matrix(
+def _compute_baseline_overlap_matrix(
     volunteers_df: pd.DataFrame, orders_df: pd.DataFrame
 ) -> np.ndarray:
-    """Compute [0, 1] overlap ratio of volunteer availability over each order's service window."""
+    """Compute [0, 1] overlap ratio of volunteer availability over each order's window."""
     n_vols = len(volunteers_df)
     n_orders = len(orders_df)
     matrix = np.zeros((n_vols, n_orders), dtype=np.float64)
 
     vol_intervals: list[list[tuple[int, int]]] = [
-        [(_time_to_minutes(s), _time_to_minutes(e)) for s, e in intervals]
+        [(time_to_minutes(s), time_to_minutes(e)) for s, e in intervals]
         for intervals in volunteers_df["availability"]
     ]
+    start_col = "ready_time" if "ready_time" in orders_df.columns else "pickup_earliest"
+    end_col = "spoil_deadline" if "spoil_deadline" in orders_df.columns else "dropoff_latest"
+
     order_windows: list[tuple[int, int]] = [
-        (_time_to_minutes(p_et), _time_to_minutes(d_lt))
-        for p_et, d_lt in zip(
-            orders_df["pickup_earliest"], orders_df["dropoff_latest"], strict=True
-        )
+        (time_to_minutes(p_et), time_to_minutes(d_lt))
+        for p_et, d_lt in zip(orders_df[start_col], orders_df[end_col], strict=True)
     ]
 
     for v_idx, intervals in enumerate(vol_intervals):
@@ -145,16 +186,32 @@ def _compute_capacity_matrix(
     return np.clip(ratio, 0.0, 1.0)
 
 
+def _compute_urgency_vector(orders_df: pd.DataFrame) -> np.ndarray:
+    """Return per-order urgency scores in [0, 1], preferring shelf_life_min when available."""
+    if "shelf_life_min" in orders_df.columns:
+        values: list[float] = []
+        for is_p, s_life in zip(
+            orders_df["perishable"], orders_df["shelf_life_min"], strict=True
+        ):
+            if bool(is_p) and pd.notna(s_life):
+                values.append(1.0 / (1.0 + float(s_life) / 60.0))
+            else:
+                values.append(0.0)
+        return np.clip(np.array(values, dtype=np.float64), 0.0, 1.0)
+
+    return np.clip(orders_df["urgency_score"].to_numpy(dtype=np.float64), 0.0, 1.0)
+
+
 def _weighted_total(
     distance_score: np.ndarray,
-    time_fit_score: np.ndarray,
+    freshness_score: np.ndarray,
     capacity_score: np.ndarray,
     urgency_score: np.ndarray,
     norm_weights: Mapping[str, float],
 ) -> np.ndarray:
     total = (
         norm_weights["distance"] * distance_score
-        + norm_weights["time_fit"] * time_fit_score
+        + norm_weights["freshness"] * freshness_score
         + norm_weights["capacity"] * capacity_score
         + norm_weights["urgency"] * urgency_score
     )
@@ -165,35 +222,29 @@ def compute_score_matrix(
     volunteers_df: pd.DataFrame,
     orders_df: pd.DataFrame,
     weights: Mapping[str, float] | None = None,
+    use_end_location: bool = False,
 ) -> ScoreMatrix:
-    """Compute all four [0, 1] component scores and weighted total_score for all (v, o) pairs."""
+    """Compute (V x O) component scores for the legacy round-by-round baseline."""
     norm_weights = normalize_weights(weights)
     volunteer_ids = volunteers_df["volunteer_id"].to_numpy(dtype=np.int64)
     request_ids = orders_df["request_id"].to_numpy(dtype=np.int64)
 
-    dist_km = haversine_matrix_km(
-        volunteers_df["start_lat"].to_numpy(dtype=np.float64),
-        volunteers_df["start_lon"].to_numpy(dtype=np.float64),
-        orders_df["pickup_lat"].to_numpy(dtype=np.float64),
-        orders_df["pickup_lon"].to_numpy(dtype=np.float64),
+    dist_km = compute_route_distance_km(
+        volunteers_df, orders_df, use_end_location=use_end_location
     )
-
     max_dist = float(dist_km.max()) if dist_km.size > 0 else 0.0
     if max_dist <= 0.0:
         distance_score = np.ones_like(dist_km, dtype=np.float64)
     else:
         distance_score = np.clip(1.0 - (dist_km / max_dist), 0.0, 1.0)
 
-    time_fit_score = _compute_time_fit_matrix(volunteers_df, orders_df)
+    freshness_score = _compute_baseline_overlap_matrix(volunteers_df, orders_df)
     capacity_score = _compute_capacity_matrix(volunteers_df, orders_df)
-
-    urgency_vec = np.clip(
-        orders_df["urgency_score"].to_numpy(dtype=np.float64), 0.0, 1.0
-    )
+    urgency_vec = _compute_urgency_vector(orders_df)
     urgency_score = np.broadcast_to(urgency_vec[None, :], dist_km.shape).copy()
 
     total_score = _weighted_total(
-        distance_score, time_fit_score, capacity_score, urgency_score, norm_weights
+        distance_score, freshness_score, capacity_score, urgency_score, norm_weights
     )
 
     return ScoreMatrix(
@@ -201,7 +252,7 @@ def compute_score_matrix(
         request_ids=request_ids,
         distance_km=dist_km,
         distance_score=distance_score,
-        time_fit_score=time_fit_score,
+        freshness_score=freshness_score,
         capacity_score=capacity_score,
         urgency_score=urgency_score,
         total_score=total_score,
@@ -216,7 +267,7 @@ def recompute_total_score(
     norm_weights = normalize_weights(weights)
     total_score = _weighted_total(
         score_matrix.distance_score,
-        score_matrix.time_fit_score,
+        score_matrix.freshness_score,
         score_matrix.capacity_score,
         score_matrix.urgency_score,
         norm_weights,
@@ -226,9 +277,109 @@ def recompute_total_score(
         request_ids=score_matrix.request_ids,
         distance_km=score_matrix.distance_km,
         distance_score=score_matrix.distance_score,
-        time_fit_score=score_matrix.time_fit_score,
+        freshness_score=score_matrix.freshness_score,
         capacity_score=score_matrix.capacity_score,
         urgency_score=score_matrix.urgency_score,
+        total_score=total_score,
+        weights=norm_weights,
+    )
+
+
+def compute_slot_score_matrix(
+    volunteers_df: pd.DataFrame,
+    orders_df: pd.DataFrame,
+    cfg: ScenarioConfig,
+    weights: Mapping[str, float] | None = None,
+) -> SlotScoreMatrix:
+    """Compute [0, 1] component scores across all available (volunteer, slot) x order pairs.
+
+    Distance normalization uses d_max across ALL (volunteer, order) pairs rather than only
+    feasible ones so scores remain comparable across scenarios and weight sweeps.
+    """
+    norm_weights = normalize_weights(weights)
+    volunteer_ids = volunteers_df["volunteer_id"].to_numpy(dtype=np.int64)
+    request_ids = orders_df["request_id"].to_numpy(dtype=np.int64)
+
+    slots, active_vol_slots, feasible = compute_feasibility_matrix(
+        volunteers_df, orders_df, cfg
+    )
+
+    # Pairwise (V x O) matrices computed once and broadcast to active (v, s) rows.
+    vo_dist_km = compute_route_distance_km(
+        volunteers_df, orders_df, use_end_location=cfg.use_end_location
+    )
+    d_max = float(vo_dist_km.max()) if vo_dist_km.size > 0 else 0.0
+    if d_max <= 0.0:
+        vo_dist_score = np.ones_like(vo_dist_km, dtype=np.float64)
+    else:
+        vo_dist_score = np.clip(1.0 - (vo_dist_km / d_max), 0.0, 1.0)
+
+    vo_cap_score = _compute_capacity_matrix(volunteers_df, orders_df)
+    urgency_vec = _compute_urgency_vector(orders_df)
+
+    n_rows = len(active_vol_slots)
+    n_orders = len(orders_df)
+
+    if n_rows == 0 or n_orders == 0:
+        empty = np.zeros((n_rows, n_orders), dtype=np.float64)
+        return SlotScoreMatrix(
+            volunteer_ids=volunteer_ids,
+            request_ids=request_ids,
+            slots=slots,
+            active_vol_slots=active_vol_slots,
+            feasible=feasible,
+            distance_km=empty,
+            distance_score=empty,
+            freshness_score=empty,
+            capacity_score=empty,
+            urgency_score=empty,
+            total_score=empty,
+            weights=norm_weights,
+        )
+
+    v_indices = np.array([v for v, _ in active_vol_slots], dtype=np.int64)
+    dist_km = vo_dist_km[v_indices, :]
+    distance_score = vo_dist_score[v_indices, :]
+    capacity_score = vo_cap_score[v_indices, :]
+    urgency_score = np.broadcast_to(urgency_vec[None, :], (n_rows, n_orders)).copy()
+
+    slot_starts_min = np.array(
+        [time_to_minutes(slots[s][0]) for _, s in active_vol_slots], dtype=np.float64
+    )[:, None]
+    ready_min = np.array(
+        [time_to_minutes(t) for t in orders_df["ready_time"]], dtype=np.float64
+    )[None, :]
+    deadline_min = np.array(
+        [time_to_minutes(t) for t in orders_df["spoil_deadline"]], dtype=np.float64
+    )[None, :]
+    is_perishable = orders_df["perishable"].to_numpy(dtype=bool)[None, :]
+
+    window_span = deadline_min - ready_min
+    with np.errstate(divide="ignore", invalid="ignore"):
+        perishable_freshness = np.where(
+            window_span > 0.0,
+            1.0 - (slot_starts_min - ready_min) / window_span,
+            0.0,
+        )
+    freshness_score = np.where(
+        is_perishable, np.clip(perishable_freshness, 0.0, 1.0), 1.0
+    )
+
+    total_score = _weighted_total(
+        distance_score, freshness_score, capacity_score, urgency_score, norm_weights
+    )
+
+    return SlotScoreMatrix(
+        volunteer_ids=volunteer_ids,
+        request_ids=request_ids,
+        slots=slots,
+        active_vol_slots=active_vol_slots,
+        feasible=feasible,
+        distance_km=dist_km,
+        distance_score=distance_score,
+        freshness_score=freshness_score,
+        capacity_score=capacity_score,
+        urgency_score=urgency_score,
         total_score=total_score,
         weights=norm_weights,
     )
