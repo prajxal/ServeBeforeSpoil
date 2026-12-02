@@ -1,0 +1,6 @@
+variant,distance_weight,freshness_weight,capacity_weight,urgency_weight,served_pct,perishable_served_pct,perishable_spoiled_count,mean_freshness_at_pickup,mean_wait_min_perishable,mean_wait_min_non_perishable,mean_volunteer_km,total_km,slot_utilisation,load_gini,delta_spoiled_vs_default,delta_km_vs_default,simulated,seed
+full_default,0.35,0.25,0.2,0.2,65.8,79.78,18,0.9495,6.55,45.81,71.2766,3563.83,0.991,0.0747,0.0,0.0,True,42
+no_distance,0.0,0.3846,0.3077,0.3077,65.8,82.02,16,0.9533,5.96,37.56,155.936,7796.8,0.991,0.0747,-2.0,84.6594,True,42
+no_freshness,0.4667,0.0,0.2667,0.2667,65.8,89.89,9,0.8026,26.25,40.9,71.3572,3567.86,0.991,0.0747,-9.0,0.0806,True,42
+no_capacity,0.4375,0.3125,0.0,0.25,65.8,86.52,12,0.9483,6.43,61.07,62.6436,3132.18,0.991,0.0747,-6.0,-8.633,True,42
+no_urgency,0.4375,0.3125,0.25,0.0,65.8,53.93,41,0.9529,6.25,42.38,69.9212,3496.06,0.991,0.0747,23.0,-1.3554,True,42
