@@ -883,7 +883,7 @@ def _plot_figures(
         "nearest_greedy": (8, 4),
         "fifo": (-28, -12),
         "random": (-36, 6),
-        "lexi_reference": (-12, 38),
+        "lexi_reference": (24, 34),
     }
     arrow_methods = {"priority_greedy", "slot_lsa", "lexi_reference", "rounds_hungarian"}
     for m in POLICY_METHODS_FOR_PLOT:
