@@ -585,8 +585,8 @@ class TestStrictVsBalancedMode:
         assert strict_res.priority_mode == "strict"
         assert strict_res.perishable_skip_penalty == 501.0
         assert strict_res.weights == {
-            "distance": 1.0,
-            "freshness": 0.0,
+            "distance": 0.9,
+            "freshness": 0.1,
             "capacity": 0.0,
             "urgency": 0.0,
         }

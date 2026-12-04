@@ -140,7 +140,7 @@ class AssignmentRequest(BaseModel):
         default="strict",
         description=(
             "Perishable priority mode: 'strict' (lexicographic skip penalty M = N_orders + 1 "
-            "with shortest-route default weights) or 'balanced' (soft penalty 0 urgency trade-off)."
+            "with freshness-aware default weights) or 'balanced' (soft penalty 0 urgency trade-off)."
         ),
     )
     weights: dict[str, float] | None = Field(
@@ -149,7 +149,7 @@ class AssignmentRequest(BaseModel):
             "Optional component weights dict with keys 'distance', 'freshness', 'capacity', "
             "and 'urgency'. Weights are normalized to sum to 1.0."
         ),
-        examples=[{"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0}],
+        examples=[{"distance": 0.9, "freshness": 0.1, "capacity": 0.0, "urgency": 0.0}],
     )
     scenario: ScenarioConfigIn | None = Field(
         default=None,

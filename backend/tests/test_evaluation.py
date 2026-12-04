@@ -15,14 +15,21 @@ from app.engine.cleaning import CLEAN_DATA_DIR, compute_urgency_score, load_clea
 from app.engine.evaluation import (
     ALL_POLICIES,
     BENCHMARK_METHODS,
+    EQUITY_METHODS,
     KPI_KEYS,
+    METHOD_CONFIGS,
     compute_evaluation_kpis,
     compute_gini,
+    compute_non_perishable_nearest_volunteer_km,
     compute_perishable_upper_bound,
+    eval_benchmark_method,
     run_baseline_experiment,
     run_baseline_policy,
+    run_coverage_equity_analysis,
+    run_freshness_tuning,
     run_secondary_criteria_sensitivity_experiment,
     run_urgency_tuning,
+    select_freshness_candidate,
     select_tuned_urgency_candidate,
     solve_pure_distance_optimum,
     solve_slot_lsa_strict_balanced,
@@ -35,11 +42,13 @@ from app.engine.scenario import (
     build_slot_grid,
     is_feasible,
 )
+from app.engine import scoring as scoring_mod
 from app.engine.scoring import (
     DEFAULT_WEIGHTS,
     SOFT_TUNED_WEIGHTS,
     STRICT_BALANCED_WEIGHTS,
     STRICT_DEFAULT_WEIGHTS,
+    STRICT_SHORTEST_WEIGHTS,
     UNTUNED_WEIGHTS,
 )
 
@@ -251,19 +260,23 @@ class TestBaselinesAndEvaluationSchema:
 
         assert data["simulated"] is True
         assert set(data.keys()) >= {
+            "method_configs",
             "baselines",
             "sweep",
             "supply",
             "shelf_life",
             "ablation",
             "secondary_sensitivity",
+            "coverage_equity",
             "tuning",
+            "tuning_freshness",
         }
 
-        # Baselines section: 30 TEST_SEEDS, all 12 methods & references with valid 95% CIs
+        # Baselines section: 30 TEST_SEEDS, all 14 methods & references with valid 95% CIs
         baselines = data["baselines"]
         assert baselines["num_seeds"] == 30
         assert baselines["seeds"] == list(TEST_SEEDS)
+        assert len(BENCHMARK_METHODS) == 14
         assert set(baselines["methods"].keys()) == set(BENCHMARK_METHODS)
         for method_name, method_stats in baselines["methods"].items():
             if method_name == "perishable_upper_bound":
@@ -337,12 +350,15 @@ class TestBaselinesAndEvaluationSchema:
         for stem in (
             "dataset_description",
             "scenario_parameters",
+            "method_configs",
             "tuning",
+            "tuning_freshness",
             "baseline_comparison",
             "win_counts",
             "appendix_wilcoxon",
             "weight_ablation",
             "secondary_sensitivity",
+            "coverage_equity",
             "supply_sensitivity",
             "runtime",
             "shelf_life_sensitivity",
@@ -362,6 +378,7 @@ class TestBaselinesAndEvaluationSchema:
             "fig6_scalability",
             "fig7_pct_upper_bound",
             "fig10_secondary_sensitivity",
+            "fig11_coverage_equity",
         ):
             assert (results_dir / "figures" / f"{fig_stem}.png").exists()
             assert (results_dir / "figures" / f"{fig_stem}.svg").exists()
@@ -378,14 +395,53 @@ class TestPrincipledEvaluationInvariants:
         assert TEST_SEEDS == tuple(range(42, 72))
         assert not (set(TUNING_SEEDS) & set(TEST_SEEDS))
 
-    def test_default_weights_are_untuned_strict_and_soft_rule_matches_tuning(self) -> None:
+    def test_no_implicit_default_weights_inheritance(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        # 1. Every declared non-default spec has its own distinct weight dict (never aliases DEFAULT_WEIGHTS
+        # and does not accidentally equal DEFAULT_WEIGHTS because DEFAULT_WEIGHTS uses freshness=0.10).
         assert DEFAULT_WEIGHTS == {
+            "distance": 0.9,
+            "freshness": 0.1,
+            "capacity": 0.0,
+            "urgency": 0.0,
+        }
+        for name, spec in METHOD_CONFIGS.items():
+            if spec.weights is None:
+                continue
+            assert spec.weights is not DEFAULT_WEIGHTS, f"{name} aliases DEFAULT_WEIGHTS object"
+            if name != "slot_lsa_strict":
+                assert spec.weights != DEFAULT_WEIGHTS, (
+                    f"{name} unexpectedly equals DEFAULT_WEIGHTS"
+                )
+
+        # 2. Corrupt scoring.DEFAULT_WEIGHTS with a sentinel; no baseline policy may absorb it.
+        sentinel = {"distance": 0.05, "freshness": 0.05, "capacity": 0.05, "urgency": 0.85}
+        monkeypatch.setattr(scoring_mod, "DEFAULT_WEIGHTS", sentinel)
+        scen_o, scen_v, cfg = _tiny_dataset()
+        for policy in ALL_POLICIES:
+            if policy == "slot_lsa":
+                continue
+            res = run_baseline_policy(policy, scen_v, scen_o, cfg=cfg, random_seed=42)
+            assert res.weights == METHOD_CONFIGS[policy].weights
+            assert res.weights != sentinel
+
+        # Benchmark methods other than slot_lsa_strict must also ignore sentinel DEFAULT_WEIGHTS.
+        for method in ("slot_lsa_strict_shortest", "slot_lsa_strict_balanced", "rounds_hungarian", "rounds_hungarian_soft", "pure_distance_optimum"):
+            out = eval_benchmark_method(method, scen_v, scen_o, cfg)
+            assert "perishable_spoiled_count" in out
+
+    def test_freshness_and_soft_tuning_rules_match_declared_defaults(self) -> None:
+        assert DEFAULT_WEIGHTS == STRICT_DEFAULT_WEIGHTS == {
+            "distance": 0.9,
+            "freshness": 0.1,
+            "capacity": 0.0,
+            "urgency": 0.0,
+        }
+        assert STRICT_SHORTEST_WEIGHTS == {
             "distance": 1.0,
             "freshness": 0.0,
             "capacity": 0.0,
             "urgency": 0.0,
         }
-        assert STRICT_DEFAULT_WEIGHTS == DEFAULT_WEIGHTS
         assert STRICT_BALANCED_WEIGHTS == {
             "distance": 0.4375,
             "freshness": 0.3125,
@@ -393,6 +449,15 @@ class TestPrincipledEvaluationInvariants:
             "urgency": 0.0,
         }
         assert SOFT_TUNED_WEIGHTS["urgency"] == pytest.approx(0.45)
+
+        # Freshness selection rule picks smallest w_freshness >= threshold
+        synth_fresh = [
+            {"freshness_weight": 0.0, "mean_freshness_at_pickup": 0.75},
+            {"freshness_weight": 0.05, "mean_freshness_at_pickup": 0.88},
+            {"freshness_weight": 0.10, "mean_freshness_at_pickup": 0.903},
+            {"freshness_weight": 0.15, "mean_freshness_at_pickup": 0.917},
+        ]
+        assert select_freshness_candidate(synth_fresh, threshold=0.896)["freshness_weight"] == 0.10
 
         synthetic_candidates = [
             {"urgency_weight": 0.20, "mean_perishable_spoiled_count": 5.0, "mean_volunteer_km": 68.0},
@@ -403,9 +468,9 @@ class TestPrincipledEvaluationInvariants:
         assert picked["urgency_weight"] == 0.35
 
         orders_df, vols_df = load_clean_data()
-        rep1 = run_urgency_tuning(orders_df, vols_df, seeds=list(TUNING_SEEDS[:5]))
-        rep2 = run_urgency_tuning(orders_df, vols_df, seeds=list(TUNING_SEEDS[:5]))
-        assert rep1 == rep2
+        f1 = run_freshness_tuning(orders_df, vols_df, seeds=list(TUNING_SEEDS[:5]))
+        f2 = run_freshness_tuning(orders_df, vols_df, seeds=list(TUNING_SEEDS[:5]))
+        assert f1 == f2
 
     def test_strict_optimality_and_bounds_across_all_30_test_seeds(self) -> None:
         orders_df, vols_df = load_clean_data()
@@ -428,22 +493,35 @@ class TestPrincipledEvaluationInvariants:
             strict_kpis = compute_evaluation_kpis(strict_res, scen_o, scen_v, cfg=cfg)
             assert strict_kpis.perishable_spoiled_count == expected_min_spoiled
 
+            shortest_res = run_baseline_policy(
+                "slot_lsa",
+                scen_v,
+                scen_o,
+                cfg=cfg,
+                weights=STRICT_SHORTEST_WEIGHTS,
+                priority_mode="strict",
+            )
+            shortest_kpis = compute_evaluation_kpis(shortest_res, scen_o, scen_v, cfg=cfg)
+            assert shortest_kpis.perishable_spoiled_count == expected_min_spoiled
+
             pure_res = solve_pure_distance_optimum(scen_v, scen_o, scenario_cfg=cfg)
             pure_kpis = compute_evaluation_kpis(pure_res, scen_o, scen_v, cfg=cfg)
-            assert pure_kpis.assigned_orders >= strict_kpis.assigned_orders
-            if pure_kpis.assigned_orders == strict_kpis.assigned_orders:
-                assert pure_kpis.total_km <= strict_kpis.total_km + 1e-6
+            assert pure_kpis.assigned_orders >= shortest_kpis.assigned_orders
+            if pure_kpis.assigned_orders == shortest_kpis.assigned_orders:
+                assert pure_kpis.total_km <= shortest_kpis.total_km + 1e-6
 
             pg_res = run_baseline_policy("priority_greedy", scen_v, scen_o, cfg=cfg)
             pg_kpis = compute_evaluation_kpis(pg_res, scen_o, scen_v, cfg=cfg)
+            # Invariant km <= priority_greedy km at equal (served, spoiled) holds for strict_shortest.
             if (
-                strict_kpis.assigned_orders == pg_kpis.assigned_orders
-                and strict_kpis.perishable_spoiled_count == pg_kpis.perishable_spoiled_count
+                shortest_kpis.assigned_orders == pg_kpis.assigned_orders
+                and shortest_kpis.perishable_spoiled_count == pg_kpis.perishable_spoiled_count
             ):
-                assert strict_kpis.mean_volunteer_km <= pg_kpis.mean_volunteer_km + 1e-4
+                assert shortest_kpis.mean_volunteer_km <= pg_kpis.mean_volunteer_km + 1e-4
 
             other_results = [
                 pg_res,
+                shortest_res,
                 solve_slot_lsa_strict_balanced(scen_v, scen_o, scenario_cfg=cfg),
                 run_baseline_policy(
                     "slot_lsa",
@@ -473,6 +551,22 @@ class TestPrincipledEvaluationInvariants:
                 p_served = total_p - k.perishable_spoiled_count
                 assert ub >= p_served
                 assert strict_kpis.perishable_spoiled_count <= k.perishable_spoiled_count
+
+    def test_coverage_equity_quintile_partition_and_metrics(self) -> None:
+        orders_df, vols_df = load_clean_data()
+        geo = compute_non_perishable_nearest_volunteer_km(orders_df, vols_df)
+        assert len(geo) == 411
+        assert set(geo["quintile"].unique()) == {1, 2, 3, 4, 5}
+        assert all(80 <= cnt <= 84 for cnt in geo["quintile"].value_counts().tolist())
+
+        rep = run_coverage_equity_analysis(orders_df, vols_df, seeds=[42, 43])
+        assert set(rep["methods"].keys()) == set(EQUITY_METHODS)
+        for mstats in rep["methods"].values():
+            for q in range(1, 6):
+                assert 0.0 <= mstats[f"q{q}_pct"]["mean"] <= 100.0
+            assert mstats["quintile_spread_pp"]["mean"] >= 0.0
+            assert mstats["served_mean_nearest_km"]["mean"] >= 0.0
+            assert mstats["unserved_mean_nearest_km"]["mean"] >= 0.0
 
     def test_secondary_criteria_sensitivity_monotone_tradeoffs(self) -> None:
         orders_df, vols_df = load_clean_data()

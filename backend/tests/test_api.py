@@ -117,8 +117,8 @@ def test_priority_mode_roundtrip_and_distinct_run_ids() -> None:
     s_data = strict_default.json()
     assert s_data["priority_mode"] == "strict"
     assert s_data["weights"] == {
-        "distance": 1.0,
-        "freshness": 0.0,
+        "distance": 0.9,
+        "freshness": 0.1,
         "capacity": 0.0,
         "urgency": 0.0,
     }
@@ -329,7 +329,13 @@ def test_evaluation_endpoints_serve_cached_json_and_live() -> None:
     assert "slot_lsa_soft" in b_data["methods"]
     assert "edf_basic" in b_data["methods"]
     assert "priority_greedy" in b_data["methods"]
-    for hidden in ("pure_distance_optimum", "perishable_upper_bound", "slot_lsa_strict_balanced"):
+    assert "rounds_hungarian_soft" in b_data["methods"]
+    for hidden in (
+        "pure_distance_optimum",
+        "perishable_upper_bound",
+        "slot_lsa_strict_balanced",
+        "slot_lsa_strict_shortest",
+    ):
         assert hidden not in b_data["methods"]
 
     sweep = client.get("/evaluation/sweep")
@@ -344,7 +350,12 @@ def test_evaluation_endpoints_serve_cached_json_and_live() -> None:
     sup_data = supply.json()
     assert sup_data["num_seeds"] == 30
     assert sup_data["slot_lengths"] == [15, 20, 30, 45, 60]
-    for hidden in ("pure_distance_optimum", "perishable_upper_bound", "slot_lsa_strict_balanced"):
+    for hidden in (
+        "pure_distance_optimum",
+        "perishable_upper_bound",
+        "slot_lsa_strict_balanced",
+        "slot_lsa_strict_shortest",
+    ):
         assert hidden not in sup_data["results"][0]["methods"]
 
     ablation = client.get("/evaluation/ablation")
@@ -360,9 +371,15 @@ def test_evaluation_endpoints_serve_cached_json_and_live() -> None:
         "priority_greedy",
         "random",
         "rounds_hungarian",
+        "rounds_hungarian_soft",
         "slot_lsa",
     }
-    for hidden in ("pure_distance_optimum", "perishable_upper_bound", "slot_lsa_strict_balanced"):
+    for hidden in (
+        "pure_distance_optimum",
+        "perishable_upper_bound",
+        "slot_lsa_strict_balanced",
+        "slot_lsa_strict_shortest",
+    ):
         assert hidden not in live.json()["policies"]
 
 

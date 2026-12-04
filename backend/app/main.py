@@ -182,7 +182,12 @@ def _get_datasets() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 EXPERIMENT_ONLY_METHODS = frozenset(
-    {"pure_distance_optimum", "perishable_upper_bound", "slot_lsa_strict_balanced"}
+    {
+        "pure_distance_optimum",
+        "perishable_upper_bound",
+        "slot_lsa_strict_balanced",
+        "slot_lsa_strict_shortest",
+    }
 )
 
 
@@ -823,8 +828,8 @@ def get_evaluation_ablation() -> dict:
 @app.get(
     "/evaluation/live",
     tags=["evaluation"],
-    summary="Get live single-run comparison across all 7 policies",
-    description="Computes or returns cached single-scenario KPIs for all 7 policies on the active or specified run_id.",
+    summary="Get live single-run comparison across all 8 interactive policies",
+    description="Computes or returns cached single-scenario KPIs for all 8 policies (including rounds_hungarian variants) on the active or specified run_id.",
 )
 def get_evaluation_live(
     run_id: str | None = Query(

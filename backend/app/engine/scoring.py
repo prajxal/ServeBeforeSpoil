@@ -17,10 +17,19 @@ PriorityMode = Literal["strict", "balanced"]
 EARTH_RADIUS_KM = 6371.0
 WEIGHT_KEYS = ("distance", "freshness", "capacity", "urgency")
 
-# Strictly declared zero-tuning secondary criteria for strict priority mode.
-STRICT_DEFAULT_WEIGHTS: dict[str, float] = {
+# Strictly declared shortest-route secondary criterion (zero freshness/capacity/urgency).
+STRICT_SHORTEST_WEIGHTS: dict[str, float] = {
     "distance": 1.0,
     "freshness": 0.0,
+    "capacity": 0.0,
+    "urgency": 0.0,
+}
+
+# Freshness-aware default ("Fresh & short"): smallest w_freshness in {0..0.30} achieving
+# >= 0.95 x priority_greedy mean perishable freshness on TUNING_SEEDS (100..129).
+STRICT_DEFAULT_WEIGHTS: dict[str, float] = {
+    "distance": 0.9,
+    "freshness": 0.1,
     "capacity": 0.0,
     "urgency": 0.0,
 }
@@ -55,7 +64,7 @@ def proportional_urgency_weights(
 # Step 7 soft/balanced operating point (tuned strictly on TUNING_SEEDS 100..129).
 SOFT_TUNED_WEIGHTS: dict[str, float] = proportional_urgency_weights(0.45)
 
-# Product default corresponds to strict perishable priority with shortest-route secondary criterion.
+# Product default corresponds to strict perishable priority with "Fresh & short" (0.9 distance, 0.1 freshness).
 DEFAULT_WEIGHTS: dict[str, float] = dict(STRICT_DEFAULT_WEIGHTS)
 
 

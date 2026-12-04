@@ -13,7 +13,7 @@ import pandas as pd
 
 from app.engine.assignment import solve_slot_assignment
 from app.engine.cleaning import CLEAN_DATA_DIR, load_clean_data
-from app.engine.evaluation import KPI_KEYS, run_evaluation_suite
+from app.engine.evaluation import KPI_KEYS, METHOD_CONFIGS, run_evaluation_suite
 from app.engine.scenario import (
     ScenarioConfig,
     build_scenario,
@@ -45,7 +45,11 @@ def export_tableau_csvs(out_dir: Path = DEFAULT_EXPORT_DIR) -> dict[str, int]:
     cfg = ScenarioConfig()
     scen_orders, scen_vols = build_scenario(base_orders, base_vols, cfg)
     result = solve_slot_assignment(
-        scen_vols, scen_orders, scenario_cfg=cfg, priority_mode="strict"
+        scen_vols,
+        scen_orders,
+        weights=METHOD_CONFIGS["slot_lsa_strict"].weights,
+        scenario_cfg=cfg,
+        priority_mode="strict",
     )
     evaluation = _load_or_build_evaluation(base_orders, base_vols)
 

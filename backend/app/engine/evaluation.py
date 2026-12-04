@@ -1,4 +1,4 @@
-"""Non-vacuous dispatch KPIs, slot-feasible baselines, reference bounds, and evaluation experiments."""
+"""Non-vacuous dispatch KPIs, explicit baseline configs, tuning, equity analysis, and evaluation suite."""
 
 from __future__ import annotations
 
@@ -39,14 +39,15 @@ from app.engine.scenario import (
     time_to_minutes,
 )
 from app.engine.scoring import (
-    DEFAULT_WEIGHTS,
     SOFT_TUNED_WEIGHTS,
     STRICT_BALANCED_WEIGHTS,
     STRICT_DEFAULT_WEIGHTS,
+    STRICT_SHORTEST_WEIGHTS,
     UNTUNED_WEIGHTS,
     PriorityMode,
     SlotScoreMatrix,
     compute_slot_score_matrix,
+    haversine_matrix_km,
     normalize_weights,
     proportional_urgency_weights,
 )
@@ -58,6 +59,7 @@ PolicyName = Literal[
     "priority_greedy",
     "random",
     "rounds_hungarian",
+    "rounds_hungarian_soft",
     "slot_lsa",
 ]
 
@@ -68,31 +70,159 @@ ALL_POLICIES: tuple[PolicyName, ...] = (
     "priority_greedy",
     "random",
     "rounds_hungarian",
+    "rounds_hungarian_soft",
     "slot_lsa",
 )
 
-BENCHMARK_METHODS: tuple[str, ...] = (
-    "slot_lsa_strict",
-    "slot_lsa_strict_balanced",
-    "slot_lsa_soft",
-    "slot_lsa_untuned",
-    "priority_greedy",
-    "edf_basic",
-    "rounds_hungarian",
-    "nearest_greedy",
-    "fifo",
-    "random",
-    "pure_distance_optimum",
-    "perishable_upper_bound",
-)
+
+@dataclass(frozen=True)
+class MethodConfigSpec:
+    """Explicitly declared solver/baseline configuration (no implicit DEFAULT_WEIGHTS inheritance)."""
+
+    name: str
+    policy_key: str
+    priority_mode: str
+    weights: dict[str, float] | None
+    priority_handling: str
+    is_reference: bool = False
+
+
+def _fresh_dict(src: Mapping[str, float]) -> dict[str, float]:
+    """Return an independent copy so no method aliases DEFAULT_WEIGHTS by reference."""
+    return {k: float(src[k]) for k in ("distance", "freshness", "capacity", "urgency")}
+
+
+METHOD_CONFIGS: dict[str, MethodConfigSpec] = {
+    "slot_lsa_strict": MethodConfigSpec(
+        name="slot_lsa_strict",
+        policy_key="slot_lsa",
+        priority_mode="strict",
+        weights={"distance": 0.9, "freshness": 0.1, "capacity": 0.0, "urgency": 0.0},
+        priority_handling="Strict skip penalty M = N_orders + 1 on perishables ('Fresh & short', tuned w_f=0.10 on TUNING_SEEDS)",
+    ),
+    "slot_lsa_strict_shortest": MethodConfigSpec(
+        name="slot_lsa_strict_shortest",
+        policy_key="slot_lsa",
+        priority_mode="strict",
+        weights={"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0},
+        priority_handling="Strict skip penalty M = N_orders + 1 on perishables ('Shortest routes', zero tuning)",
+    ),
+    "slot_lsa_strict_balanced": MethodConfigSpec(
+        name="slot_lsa_strict_balanced",
+        policy_key="slot_lsa",
+        priority_mode="strict",
+        weights={"distance": 0.4375, "freshness": 0.3125, "capacity": 0.25, "urgency": 0.0},
+        priority_handling="Strict skip penalty M = N_orders + 1 on perishables ('Balanced criteria', fixed secondary weights)",
+        is_reference=True,
+    ),
+    "slot_lsa_soft": MethodConfigSpec(
+        name="slot_lsa_soft",
+        policy_key="slot_lsa",
+        priority_mode="balanced",
+        weights=_fresh_dict(SOFT_TUNED_WEIGHTS),
+        priority_handling="Soft penalty 0; urgency weight 0.45 tuned on TUNING_SEEDS (Task 7 operating point)",
+    ),
+    "slot_lsa_untuned": MethodConfigSpec(
+        name="slot_lsa_untuned",
+        policy_key="slot_lsa",
+        priority_mode="balanced",
+        weights=_fresh_dict(UNTUNED_WEIGHTS),
+        priority_handling="Soft penalty 0; pre-tuning weights (0.35/0.25/0.20/0.20)",
+    ),
+    "priority_greedy": MethodConfigSpec(
+        name="priority_greedy",
+        policy_key="priority_greedy",
+        priority_mode="heuristic",
+        weights={"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0},
+        priority_handling="Per-slot phase 1: perishables by (spoil_deadline, min_km); phase 2: nearest non-perishable pairs",
+    ),
+    "edf_basic": MethodConfigSpec(
+        name="edf_basic",
+        policy_key="edf_basic",
+        priority_mode="heuristic",
+        weights={"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0},
+        priority_handling="Per-slot ordering by (spoil_deadline, ready_time, request_id) + nearest eligible volunteer",
+    ),
+    "rounds_hungarian": MethodConfigSpec(
+        name="rounds_hungarian",
+        policy_key="rounds_hungarian",
+        priority_mode="balanced",
+        weights={"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0},
+        priority_handling="Myopic per-slot LSA with distance-only weights (same secondary weights as strict_shortest), penalty 0",
+    ),
+    "rounds_hungarian_soft": MethodConfigSpec(
+        name="rounds_hungarian_soft",
+        policy_key="rounds_hungarian_soft",
+        priority_mode="balanced",
+        weights=_fresh_dict(SOFT_TUNED_WEIGHTS),
+        priority_handling="Myopic per-slot LSA with Step 7 SOFT_TUNED_WEIGHTS, penalty 0",
+    ),
+    "nearest_greedy": MethodConfigSpec(
+        name="nearest_greedy",
+        policy_key="nearest_greedy",
+        priority_mode="heuristic",
+        weights={"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0},
+        priority_handling="Per-slot globally shortest feasible (volunteer, order) pairs without perishable priority",
+    ),
+    "fifo": MethodConfigSpec(
+        name="fifo",
+        policy_key="fifo",
+        priority_mode="heuristic",
+        weights={"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0},
+        priority_handling="Per-slot request_id arrival order + nearest eligible volunteer without perishable priority",
+    ),
+    "random": MethodConfigSpec(
+        name="random",
+        policy_key="random",
+        priority_mode="heuristic",
+        weights={"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0},
+        priority_handling="Per-slot uniform random eligible volunteer assignment (seeded RNG) without perishable priority",
+    ),
+    "pure_distance_optimum": MethodConfigSpec(
+        name="pure_distance_optimum",
+        policy_key="pure_distance_optimum",
+        priority_mode="balanced",
+        weights={"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0},
+        priority_handling="Exact global max-cardinality then minimum total km (penalty 0, distance floor)",
+        is_reference=True,
+    ),
+    "perishable_upper_bound": MethodConfigSpec(
+        name="perishable_upper_bound",
+        policy_key="perishable_upper_bound",
+        priority_mode="reference",
+        weights=None,
+        priority_handling="Exact maximum-cardinality bipartite matching on perishable orders (graph bound)",
+        is_reference=True,
+    ),
+}
+
+BENCHMARK_METHODS: tuple[str, ...] = tuple(METHOD_CONFIGS.keys())
 
 SOLVABLE_BENCHMARK_METHODS: tuple[str, ...] = tuple(
     m for m in BENCHMARK_METHODS if m != "perishable_upper_bound"
 )
 
+EQUITY_METHODS: tuple[str, ...] = (
+    "slot_lsa_strict",
+    "slot_lsa_strict_shortest",
+    "pure_distance_optimum",
+    "priority_greedy",
+)
+
 TUNING_URGENCY_CANDIDATES: tuple[float, ...] = tuple(
     round(0.20 + 0.05 * i, 2) for i in range(9)
 )
+
+FRESHNESS_TUNING_CANDIDATES: tuple[float, ...] = (
+    0.0,
+    0.05,
+    0.10,
+    0.15,
+    0.20,
+    0.25,
+    0.30,
+)
+FRESHNESS_THRESHOLD_FACTOR = 0.95
 
 SECONDARY_SENSITIVITY_WEIGHTS: tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4)
 
@@ -136,6 +266,28 @@ class EvaluationKPIs:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def method_configs_table_rows() -> list[dict[str, str]]:
+    """Return structured documentation rows for all declared benchmark & reference methods."""
+    rows: list[dict[str, str]] = []
+    for spec in METHOD_CONFIGS.values():
+        if spec.weights is None:
+            w_str = "N/A (graph matching)"
+        else:
+            w_str = (
+                f"D={spec.weights['distance']:.4f}, F={spec.weights['freshness']:.4f}, "
+                f"C={spec.weights['capacity']:.4f}, U={spec.weights['urgency']:.4f}"
+            )
+        rows.append(
+            {
+                "Method": spec.name,
+                "Mode": spec.priority_mode,
+                "Explicit Weights (D/F/C/U)": w_str,
+                "Priority Handling": spec.priority_handling,
+            }
+        )
+    return rows
 
 
 def compute_gini(values: list[int] | np.ndarray) -> float:
@@ -412,7 +564,10 @@ def compute_perishable_upper_bound(
     ):
         orders_df, volunteers_df = build_scenario(orders_df, volunteers_df, resolved_cfg)
 
-    slot_matrix = compute_slot_score_matrix(volunteers_df, orders_df, cfg=resolved_cfg)
+    explicit_w = _fresh_dict(STRICT_SHORTEST_WEIGHTS)
+    slot_matrix = compute_slot_score_matrix(
+        volunteers_df, orders_df, cfg=resolved_cfg, weights=explicit_w
+    )
     perish_mask = orders_df["perishable"].to_numpy(dtype=bool)
     if slot_matrix.feasible.shape[0] == 0 or not bool(perish_mask.any()):
         return 0
@@ -434,8 +589,9 @@ def solve_pure_distance_optimum(
     ):
         orders_df, volunteers_df = build_scenario(orders_df, volunteers_df, resolved_cfg)
 
+    explicit_w = _fresh_dict(METHOD_CONFIGS["pure_distance_optimum"].weights or STRICT_SHORTEST_WEIGHTS)
     slot_matrix = compute_slot_score_matrix(
-        volunteers_df, orders_df, cfg=resolved_cfg, weights=STRICT_DEFAULT_WEIGHTS
+        volunteers_df, orders_df, cfg=resolved_cfg, weights=explicit_w
     )
     n_rows, n_orders = slot_matrix.feasible.shape
     feasible_edges = int(slot_matrix.feasible.sum())
@@ -444,7 +600,7 @@ def solve_pure_distance_optimum(
         return SlotAssignmentResult(
             assignments=[],
             unassigned=[],
-            weights=dict(STRICT_DEFAULT_WEIGHTS),
+            weights=explicit_w,
             scenario_config=resolved_cfg,
             total_slots=len(slot_matrix.slots),
             feasible_edges=0,
@@ -453,9 +609,6 @@ def solve_pure_distance_optimum(
             perishable_skip_penalty=0.0,
         )
 
-    # Normalizing by an upper bound strictly exceeding total distance over ALL orders keeps
-    # sum_{(r, o) in M} (km / scale) < 1.0 = dummy skip cost, ensuring exact max cardinality
-    # first and exact minimum total km second.
     if n_rows > 0:
         per_order_max = np.max(
             np.where(slot_matrix.feasible, slot_matrix.distance_km, 0.0), axis=0
@@ -489,7 +642,7 @@ def solve_pure_distance_optimum(
     return SlotAssignmentResult(
         assignments=assignments,
         unassigned=unassigned,
-        weights=dict(STRICT_DEFAULT_WEIGHTS),
+        weights=explicit_w,
         scenario_config=resolved_cfg,
         total_slots=len(slot_matrix.slots),
         feasible_edges=feasible_edges,
@@ -508,7 +661,7 @@ def solve_slot_lsa_strict_balanced(
     return solve_slot_assignment(
         volunteers_df,
         orders_df,
-        weights=STRICT_BALANCED_WEIGHTS,
+        weights=_fresh_dict(STRICT_BALANCED_WEIGHTS),
         scenario_cfg=scenario_cfg,
         priority_mode="strict",
     )
@@ -523,7 +676,7 @@ def run_baseline_policy(
     random_seed: int | None = None,
     priority_mode: PriorityMode = "strict",
 ) -> SlotAssignmentResult:
-    """Run one dispatch policy (proposed or slot-feasible baseline) under identical feasibility."""
+    """Run one dispatch policy with explicit weights (baselines NEVER inherit DEFAULT_WEIGHTS)."""
     resolved_cfg = cfg if cfg is not None else ScenarioConfig()
     if not {"ready_time", "spoil_deadline", "shelf_life_min", "simulated"} <= set(
         orders_df.columns
@@ -540,7 +693,14 @@ def run_baseline_policy(
         )
 
     t0 = time.perf_counter()
-    norm_weights = normalize_weights(weights)
+    if weights is not None:
+        norm_weights = normalize_weights(weights)
+    else:
+        spec = METHOD_CONFIGS.get(policy)
+        if spec is None or spec.weights is None:
+            raise ValueError(f"Policy {policy!r} requires explicit weights")
+        norm_weights = normalize_weights(_fresh_dict(spec.weights))
+
     slot_matrix = compute_slot_score_matrix(
         volunteers_df, orders_df, cfg=resolved_cfg, weights=norm_weights
     )
@@ -576,7 +736,7 @@ def run_baseline_policy(
         if not remaining_orders:
             continue
 
-        if policy == "rounds_hungarian":
+        if policy in ("rounds_hungarian", "rounds_hungarian_soft"):
             r_arr = np.array(slot_rows, dtype=np.int64)
             o_arr = np.array(remaining_orders, dtype=np.int64)
             sub_feasible = slot_matrix.feasible[np.ix_(r_arr, o_arr)]
@@ -732,7 +892,7 @@ def compute_live_baseline_comparison(
     random_runs: int = 30,
     priority_mode: PriorityMode = "strict",
 ) -> dict[str, Any]:
-    """Evaluate all 7 live policies on a single scenario (averaging 30 seeded runs for random)."""
+    """Evaluate all interactive policies cleanly using explicit baseline weights per policy."""
     scen_orders, scen_vols = (
         (orders_df, volunteers_df)
         if {"ready_time", "spoil_deadline", "shelf_life_min", "simulated"} <= set(orders_df.columns)
@@ -741,6 +901,7 @@ def compute_live_baseline_comparison(
     per_policy: dict[str, dict[str, Any]] = {}
     for policy in ALL_POLICIES:
         if policy == "random":
+            explicit_w = _fresh_dict(METHOD_CONFIGS["random"].weights or STRICT_SHORTEST_WEIGHTS)
             runs = [
                 compute_evaluation_kpis(
                     run_baseline_policy(
@@ -748,7 +909,7 @@ def compute_live_baseline_comparison(
                         scen_vols,
                         scen_orders,
                         cfg=cfg,
-                        weights=weights,
+                        weights=explicit_w,
                         random_seed=cfg.seed + offset,
                     ),
                     scen_orders,
@@ -763,18 +924,30 @@ def compute_live_baseline_comparison(
             }
             averaged["perishable_spoiled_count"] = round(averaged["perishable_spoiled_count"], 2)
             per_policy[policy] = averaged
-        elif policy == "slot_lsa" and proposed_result is not None:
+        elif policy == "slot_lsa":
+            res = (
+                proposed_result
+                if proposed_result is not None
+                else run_baseline_policy(
+                    "slot_lsa",
+                    scen_vols,
+                    scen_orders,
+                    cfg=cfg,
+                    weights=weights,
+                    priority_mode=priority_mode,
+                )
+            )
             per_policy[policy] = compute_evaluation_kpis(
-                proposed_result, scen_orders, scen_vols, cfg=cfg
+                res, scen_orders, scen_vols, cfg=cfg
             ).to_dict()
         else:
+            explicit_w = _fresh_dict(METHOD_CONFIGS[policy].weights or STRICT_SHORTEST_WEIGHTS)
             res = run_baseline_policy(
                 policy,
                 scen_vols,
                 scen_orders,
                 cfg=cfg,
-                weights=weights,
-                priority_mode=priority_mode,
+                weights=explicit_w,
             )
             per_policy[policy] = compute_evaluation_kpis(
                 res, scen_orders, scen_vols, cfg=cfg
@@ -792,13 +965,7 @@ def _proportional_urgency_weights(urgency_weight: float) -> dict[str, float]:
 
 
 def select_tuned_urgency_candidate(candidates_rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Select optimal urgency candidate strictly from aggregated tuning-seed metrics.
-
-    Fixed Step 7 selection rule for the retained balanced/soft mode:
-    1. Find lowest mean ``perishable_spoiled_count``.
-    2. Filter to candidates within 0.5 spoiled orders of that minimum.
-    3. Among those, pick lowest ``mean_volunteer_km``.
-    """
+    """Select optimal urgency candidate strictly from aggregated tuning-seed metrics."""
     if not candidates_rows:
         raise ValueError("Cannot select tuned candidate from empty tuning table")
     min_spoiled = min(float(r["mean_perishable_spoiled_count"]) for r in candidates_rows)
@@ -890,6 +1057,115 @@ def run_urgency_tuning(
     }
 
 
+def select_freshness_candidate(
+    candidates_rows: list[dict[str, Any]],
+    threshold: float,
+) -> dict[str, Any]:
+    """Fixed Task 9 rule: smallest w_freshness whose tuning-seed mean freshness >= threshold."""
+    if not candidates_rows:
+        raise ValueError("Cannot select freshness candidate from empty tuning table")
+    eligible = [
+        r
+        for r in candidates_rows
+        if float(r["mean_freshness_at_pickup"]) + 1e-12 >= threshold
+    ]
+    pool = eligible if eligible else candidates_rows
+    return min(pool, key=lambda r: float(r["freshness_weight"]))
+
+
+def run_freshness_tuning(
+    base_orders: pd.DataFrame,
+    base_vols: pd.DataFrame,
+    seeds: list[int] | None = None,
+    candidates: tuple[float, ...] = FRESHNESS_TUNING_CANDIDATES,
+) -> dict[str, Any]:
+    """Part B: Choose strict-mode w_freshness strictly on TUNING_SEEDS (100..129)."""
+    resolved_seeds = list(seeds) if seeds is not None else list(TUNING_SEEDS)
+    if set(resolved_seeds) & set(TEST_SEEDS):
+        raise ValueError("Tuning seeds must never overlap TEST_SEEDS")
+
+    scen_pairs = [
+        build_scenario(base_orders, base_vols, ScenarioConfig(mode="simulated", seed=s))
+        for s in resolved_seeds
+    ]
+
+    pg_explicit_w = _fresh_dict(METHOD_CONFIGS["priority_greedy"].weights or STRICT_SHORTEST_WEIGHTS)
+    pg_fresh_vals: list[float] = []
+    for idx, seed in enumerate(resolved_seeds):
+        cfg = ScenarioConfig(mode="simulated", seed=seed)
+        so, sv = scen_pairs[idx]
+        pg_res = run_baseline_policy(
+            "priority_greedy", sv, so, cfg=cfg, weights=pg_explicit_w
+        )
+        pg_fresh_vals.append(
+            float(compute_evaluation_kpis(pg_res, so, sv, cfg=cfg).mean_freshness_at_pickup)
+        )
+    pg_fresh_ci = summarize_with_t_ci(pg_fresh_vals)
+    threshold = round(FRESHNESS_THRESHOLD_FACTOR * pg_fresh_ci["mean"], 4)
+
+    rows: list[dict[str, Any]] = []
+    for w_f in candidates:
+        weights = {
+            "distance": round(1.0 - w_f, 4),
+            "freshness": float(w_f),
+            "capacity": 0.0,
+            "urgency": 0.0,
+        }
+        fr_vals: list[float] = []
+        km_vals: list[float] = []
+        tot_vals: list[float] = []
+        sp_vals: list[float] = []
+        for idx, seed in enumerate(resolved_seeds):
+            cfg = ScenarioConfig(mode="simulated", seed=seed)
+            so, sv = scen_pairs[idx]
+            res = solve_slot_assignment(
+                sv, so, weights=weights, scenario_cfg=cfg, priority_mode="strict"
+            )
+            kpis = compute_evaluation_kpis(res, so, sv, cfg=cfg)
+            fr_vals.append(float(kpis.mean_freshness_at_pickup))
+            km_vals.append(float(kpis.mean_volunteer_km))
+            tot_vals.append(float(kpis.total_km))
+            sp_vals.append(float(kpis.perishable_spoiled_count))
+
+        fr_ci = summarize_with_t_ci(fr_vals)
+        km_ci = summarize_with_t_ci(km_vals)
+        tot_ci = summarize_with_t_ci(tot_vals)
+        sp_ci = summarize_with_t_ci(sp_vals)
+        rows.append(
+            {
+                "freshness_weight": float(w_f),
+                "distance_weight": round(1.0 - w_f, 4),
+                "weights": weights,
+                "mean_freshness_at_pickup": fr_ci["mean"],
+                "freshness_ci_half_width": fr_ci["ci_half_width"],
+                "mean_volunteer_km": km_ci["mean"],
+                "km_ci_half_width": km_ci["ci_half_width"],
+                "total_km": tot_ci["mean"],
+                "mean_perishable_spoiled_count": sp_ci["mean"],
+                "meets_threshold": bool(fr_ci["mean"] + 1e-12 >= threshold),
+                "selected": False,
+            }
+        )
+
+    chosen = select_freshness_candidate(rows, threshold)
+    for row in rows:
+        row["selected"] = row["freshness_weight"] == chosen["freshness_weight"]
+
+    return {
+        "tuning_seeds": resolved_seeds,
+        "num_seeds": len(resolved_seeds),
+        "simulated": True,
+        "priority_greedy_mean_freshness": pg_fresh_ci["mean"],
+        "priority_greedy_freshness_ci_half_width": pg_fresh_ci["ci_half_width"],
+        "threshold_factor": FRESHNESS_THRESHOLD_FACTOR,
+        "freshness_threshold": threshold,
+        "selection_rule": "smallest w_freshness with mean perishable freshness >= 0.95 * priority_greedy mean freshness on TUNING_SEEDS",
+        "chosen_freshness_weight": chosen["freshness_weight"],
+        "chosen_weights": chosen["weights"],
+        "candidates": rows,
+    }
+
+
 def eval_benchmark_method(
     method: str,
     scen_vols: pd.DataFrame,
@@ -897,7 +1173,10 @@ def eval_benchmark_method(
     cfg: ScenarioConfig,
     upper_bound: int | None = None,
 ) -> dict[str, Any]:
-    """Evaluate any benchmark policy or reference solver on a single built scenario."""
+    """Evaluate any benchmark method using strictly its explicit METHOD_CONFIGS declaration."""
+    if method not in METHOD_CONFIGS:
+        raise ValueError(f"Unknown benchmark method: {method!r}")
+    spec = METHOD_CONFIGS[method]
     total_perish = int(scen_orders["perishable"].sum())
     ub = (
         upper_bound
@@ -914,50 +1193,36 @@ def eval_benchmark_method(
             "perishable_pct_of_bound": 100.0 if ub > 0 else 0.0,
         }
 
-    if method == "slot_lsa_strict":
-        res = solve_slot_assignment(
-            scen_vols,
-            scen_orders,
-            weights=STRICT_DEFAULT_WEIGHTS,
-            scenario_cfg=cfg,
-            priority_mode="strict",
-        )
-    elif method == "slot_lsa_strict_balanced":
-        res = solve_slot_lsa_strict_balanced(scen_vols, scen_orders, scenario_cfg=cfg)
-    elif method == "slot_lsa_soft":
-        res = solve_slot_assignment(
-            scen_vols,
-            scen_orders,
-            weights=SOFT_TUNED_WEIGHTS,
-            scenario_cfg=cfg,
-            priority_mode="balanced",
-        )
-    elif method == "slot_lsa_untuned":
-        res = solve_slot_assignment(
-            scen_vols,
-            scen_orders,
-            weights=UNTUNED_WEIGHTS,
-            scenario_cfg=cfg,
-            priority_mode="balanced",
-        )
-    elif method == "pure_distance_optimum":
+    assert spec.weights is not None
+    explicit_w = _fresh_dict(spec.weights)
+
+    if method == "pure_distance_optimum":
         res = solve_pure_distance_optimum(scen_vols, scen_orders, scenario_cfg=cfg)
+    elif spec.policy_key == "slot_lsa":
+        mode: PriorityMode = "strict" if spec.priority_mode == "strict" else "balanced"
+        res = solve_slot_assignment(
+            scen_vols,
+            scen_orders,
+            weights=explicit_w,
+            scenario_cfg=cfg,
+            priority_mode=mode,
+        )
     elif method == "random":
         res = run_baseline_policy(
             "random",
             scen_vols,
             scen_orders,
             cfg=cfg,
-            weights=STRICT_DEFAULT_WEIGHTS,
+            weights=explicit_w,
             random_seed=cfg.seed + 1000,
         )
     else:
         res = run_baseline_policy(
-            method,  # type: ignore[arg-type]
+            spec.policy_key,  # type: ignore[arg-type]
             scen_vols,
             scen_orders,
             cfg=cfg,
-            weights=STRICT_DEFAULT_WEIGHTS,
+            weights=explicit_w,
         )
 
     kpis = compute_evaluation_kpis(res, scen_orders, scen_vols, cfg=cfg).to_dict()
@@ -1030,7 +1295,14 @@ def compute_win_counts_and_gaps(
     per_method_runs: dict[str, list[dict[str, Any]]],
 ) -> dict[str, Any]:
     """Compute per-seed win/tie/loss counts, Wilcoxon exact tests, price of priority, and heuristic gap."""
-    opponents = ("priority_greedy", "edf_basic", "rounds_hungarian", "slot_lsa_soft")
+    opponents = (
+        "priority_greedy",
+        "edf_basic",
+        "rounds_hungarian",
+        "rounds_hungarian_soft",
+        "slot_lsa_soft",
+        "slot_lsa_strict_shortest",
+    )
     specs = (
         ("perishable_spoiled_count", False, "Spoiled Count"),
         ("mean_volunteer_km", False, "Mean Vol km"),
@@ -1158,7 +1430,7 @@ def run_baseline_experiment(
     base_vols: pd.DataFrame,
     seeds: list[int] | None = None,
 ) -> dict[str, Any]:
-    """Compare all 12 benchmark policies and references over TEST_SEEDS (mean and 95% t-CI)."""
+    """Compare all 14 explicitly configured methods and references over TEST_SEEDS."""
     resolved_seeds = list(seeds) if seeds is not None else list(TEST_SEEDS)
     metric_keys = (*KPI_KEYS, "perishables_served", "perishable_pct_of_bound", "solve_time_ms")
     per_method_runs, upper_bounds, _ = _collect_method_runs_over_seeds(
@@ -1190,6 +1462,7 @@ def run_urgency_sweep_experiment(
         for s in resolved_seeds
     ]
 
+    strict_w = _fresh_dict(METHOD_CONFIGS["slot_lsa_strict"].weights or STRICT_DEFAULT_WEIGHTS)
     strict_sp: list[float] = []
     strict_km: list[float] = []
     strict_sv: list[float] = []
@@ -1198,7 +1471,7 @@ def run_urgency_sweep_experiment(
         cfg = ScenarioConfig(mode="simulated", seed=seed)
         so, sv = scen_pairs[idx]
         s_res = solve_slot_assignment(
-            sv, so, weights=STRICT_DEFAULT_WEIGHTS, scenario_cfg=cfg, priority_mode="strict"
+            sv, so, weights=strict_w, scenario_cfg=cfg, priority_mode="strict"
         )
         s_kpi = compute_evaluation_kpis(s_res, so, sv, cfg=cfg)
         strict_sp.append(float(s_kpi.perishable_spoiled_count))
@@ -1277,7 +1550,7 @@ def run_supply_sensitivity_experiment(
     seeds: list[int] | None = None,
     slot_lengths: tuple[int, ...] = (15, 20, 30, 45, 60),
 ) -> dict[str, Any]:
-    """30-test-seed slot-duration sensitivity {15, 20, 30, 45, 60} for all 12 methods."""
+    """30-test-seed slot-duration sensitivity {15, 20, 30, 45, 60} for all 14 methods."""
     resolved_seeds = list(seeds) if seeds is not None else list(TEST_SEEDS)
     supply_kpis = (*KPI_KEYS, "perishables_served", "perishable_pct_of_bound")
 
@@ -1313,7 +1586,7 @@ def run_shelf_life_sensitivity_experiment(
     seeds: list[int] | None = None,
     multipliers: tuple[float, ...] = (0.5, 1.0, 1.5),
 ) -> dict[str, Any]:
-    """30-test-seed shelf-life sensitivity (x0.5, x1.0, x1.5) for all 12 methods."""
+    """30-test-seed shelf-life sensitivity (x0.5, x1.0, x1.5) for all 14 methods."""
     resolved_seeds = list(seeds) if seeds is not None else list(TEST_SEEDS)
     base_choices = (90, 120, 180, 240)
     shelf_kpis = (*KPI_KEYS, "perishables_served", "perishable_pct_of_bound")
@@ -1411,7 +1684,7 @@ def run_secondary_criteria_sensitivity_experiment(
     seeds: list[int] | None = None,
     weights_grid: tuple[float, ...] = SECONDARY_SENSITIVITY_WEIGHTS,
 ) -> dict[str, Any]:
-    """Part E: Descriptive strict-mode sensitivity on TEST_SEEDS for freshness & capacity criteria."""
+    """Descriptive strict-mode sensitivity on TEST_SEEDS for freshness & capacity criteria."""
     resolved_seeds = list(seeds) if seeds is not None else list(TEST_SEEDS)
     scen_pairs = [
         build_scenario(base_orders, base_vols, ScenarioConfig(mode="simulated", seed=s))
@@ -1499,6 +1772,145 @@ def run_secondary_criteria_sensitivity_experiment(
     }
 
 
+def compute_non_perishable_nearest_volunteer_km(
+    orders_df: pd.DataFrame, volunteers_df: pd.DataFrame
+) -> pd.DataFrame:
+    """Compute pickup-to-nearest-volunteer-start distance (km) and quintile (1..5) for non-perishables."""
+    np_orders = orders_df[~orders_df["perishable"]].copy().reset_index(drop=True)
+    if np_orders.empty or volunteers_df.empty:
+        return pd.DataFrame(columns=["request_id", "nearest_vol_km", "quintile"])
+
+    dist_mat = haversine_matrix_km(
+        np_orders["pickup_lat"].to_numpy(dtype=np.float64),
+        np_orders["pickup_lon"].to_numpy(dtype=np.float64),
+        volunteers_df["start_lat"].to_numpy(dtype=np.float64),
+        volunteers_df["start_lon"].to_numpy(dtype=np.float64),
+    )
+    nearest_km = dist_mat.min(axis=1)
+    np_orders["nearest_vol_km"] = nearest_km
+
+    # Break rare coordinate ties deterministically by request_id before splitting into 5 quintiles.
+    ranks = np_orders.sort_values(["nearest_vol_km", "request_id"]).index.to_numpy()
+    quintiles = np.empty(len(np_orders), dtype=np.int64)
+    for pos, orig_idx in enumerate(ranks):
+        quintiles[orig_idx] = min(5, int((pos * 5) // len(np_orders)) + 1)
+    np_orders["quintile"] = quintiles
+    return np_orders[["request_id", "nearest_vol_km", "quintile"]]
+
+
+def _solve_benchmark_result(
+    method: str,
+    scen_vols: pd.DataFrame,
+    scen_orders: pd.DataFrame,
+    cfg: ScenarioConfig,
+) -> SlotAssignmentResult:
+    """Solve one benchmark method returning its SlotAssignmentResult (explicit spec weights)."""
+    spec = METHOD_CONFIGS[method]
+    assert spec.weights is not None
+    explicit_w = _fresh_dict(spec.weights)
+    if method == "pure_distance_optimum":
+        return solve_pure_distance_optimum(scen_vols, scen_orders, scenario_cfg=cfg)
+    if spec.policy_key == "slot_lsa":
+        mode: PriorityMode = "strict" if spec.priority_mode == "strict" else "balanced"
+        return solve_slot_assignment(
+            scen_vols, scen_orders, weights=explicit_w, scenario_cfg=cfg, priority_mode=mode
+        )
+    return run_baseline_policy(
+        spec.policy_key,  # type: ignore[arg-type]
+        scen_vols,
+        scen_orders,
+        cfg=cfg,
+        weights=explicit_w,
+        random_seed=cfg.seed + 1000 if method == "random" else None,
+    )
+
+
+def run_coverage_equity_analysis(
+    base_orders: pd.DataFrame,
+    base_vols: pd.DataFrame,
+    seeds: list[int] | None = None,
+    methods: tuple[str, ...] = EQUITY_METHODS,
+) -> dict[str, Any]:
+    """Part D: Non-perishable coverage by nearest-volunteer distance quintile on TEST_SEEDS."""
+    resolved_seeds = list(seeds) if seeds is not None else list(TEST_SEEDS)
+    np_geo = compute_non_perishable_nearest_volunteer_km(base_orders, base_vols)
+    np_req_to_q = dict(zip(np_geo["request_id"], np_geo["quintile"], strict=True))
+    np_req_to_km = dict(zip(np_geo["request_id"], np_geo["nearest_vol_km"], strict=True))
+
+    q_meta: list[dict[str, Any]] = []
+    for q in range(1, 6):
+        sub = np_geo[np_geo["quintile"] == q]
+        q_meta.append(
+            {
+                "quintile": q,
+                "label": f"Q{q}" + (" (Nearest)" if q == 1 else " (Farthest)" if q == 5 else ""),
+                "n_orders": int(len(sub)),
+                "min_km": round(float(sub["nearest_vol_km"].min()), 3),
+                "max_km": round(float(sub["nearest_vol_km"].max()), 3),
+                "mean_km": round(float(sub["nearest_vol_km"].mean()), 3),
+            }
+        )
+
+    per_method_runs: dict[str, dict[str, list[float]]] = {
+        m: {
+            "q1_pct": [],
+            "q2_pct": [],
+            "q3_pct": [],
+            "q4_pct": [],
+            "q5_pct": [],
+            "served_mean_nearest_km": [],
+            "unserved_mean_nearest_km": [],
+            "unserved_minus_served_km": [],
+            "quintile_spread_pp": [],
+            "q1_minus_q5_pp": [],
+            "quintile_std_pp": [],
+        }
+        for m in methods
+    }
+
+    for seed in resolved_seeds:
+        cfg = ScenarioConfig(mode="simulated", seed=seed)
+        scen_o, scen_v = build_scenario(base_orders, base_vols, cfg)
+        for method in methods:
+            res = _solve_benchmark_result(method, scen_v, scen_o, cfg)
+            served_set = {a.request_id for a in res.assignments}
+
+            q_rates: list[float] = []
+            for q in range(1, 6):
+                q_reqs = [req for req, q_val in np_req_to_q.items() if q_val == q]
+                q_served = sum(1 for req in q_reqs if req in served_set)
+                rate = 100.0 * q_served / len(q_reqs) if q_reqs else 0.0
+                q_rates.append(rate)
+                per_method_runs[method][f"q{q}_pct"].append(rate)
+
+            served_kms = [d for req, d in np_req_to_km.items() if req in served_set]
+            unserved_kms = [d for req, d in np_req_to_km.items() if req not in served_set]
+            s_mean = float(np.mean(served_kms)) if served_kms else 0.0
+            u_mean = float(np.mean(unserved_kms)) if unserved_kms else 0.0
+            per_method_runs[method]["served_mean_nearest_km"].append(s_mean)
+            per_method_runs[method]["unserved_mean_nearest_km"].append(u_mean)
+            per_method_runs[method]["unserved_minus_served_km"].append(u_mean - s_mean)
+            per_method_runs[method]["quintile_spread_pp"].append(max(q_rates) - min(q_rates))
+            per_method_runs[method]["q1_minus_q5_pp"].append(q_rates[0] - q_rates[4])
+            per_method_runs[method]["quintile_std_pp"].append(float(np.std(q_rates, ddof=0)))
+
+    summary: dict[str, dict[str, dict[str, float]]] = {}
+    for method in methods:
+        summary[method] = {
+            metric_key: summarize_with_t_ci(vals)
+            for metric_key, vals in per_method_runs[method].items()
+        }
+
+    return {
+        "num_seeds": len(resolved_seeds),
+        "seeds": resolved_seeds,
+        "simulated": True,
+        "total_non_perishable_orders": int(len(np_geo)),
+        "quintile_bins": q_meta,
+        "methods": summary,
+    }
+
+
 def run_idle_slots_analysis(
     base_orders: pd.DataFrame,
     base_vols: pd.DataFrame,
@@ -1519,11 +1931,12 @@ def run_idle_slots_analysis(
         for idx in range(len(slots))
     }
 
+    strict_w = _fresh_dict(METHOD_CONFIGS["slot_lsa_strict"].weights or STRICT_DEFAULT_WEIGHTS)
     for seed in resolved_seeds:
         cfg = ScenarioConfig(mode="simulated", seed=seed)
         so, sv = build_scenario(base_orders, base_vols, cfg)
         res = solve_slot_assignment(
-            sv, so, weights=STRICT_DEFAULT_WEIGHTS, scenario_cfg=cfg, priority_mode="strict"
+            sv, so, weights=strict_w, scenario_cfg=cfg, priority_mode="strict"
         )
         used_counts = Counter(a.slot_index for a in res.assignments)
         ready_mins = [time_to_minutes(t) for t in so["ready_time"]]
@@ -1584,8 +1997,10 @@ def run_evaluation_suite(
     secondary_sensitivity = run_secondary_criteria_sensitivity_experiment(
         base_orders, base_vols, resolved_seeds
     )
+    coverage_equity = run_coverage_equity_analysis(base_orders, base_vols, resolved_seeds)
     idle_slots = run_idle_slots_analysis(base_orders, base_vols, resolved_seeds)
     tuning = run_urgency_tuning(base_orders, base_vols)
+    tuning_freshness = run_freshness_tuning(base_orders, base_vols)
 
     return {
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -1593,14 +2008,17 @@ def run_evaluation_suite(
         "num_seeds": len(resolved_seeds),
         "seeds": resolved_seeds,
         "runtime_seconds": round(time.perf_counter() - t0, 2),
+        "method_configs": method_configs_table_rows(),
         "baselines": baselines,
         "sweep": sweep,
         "supply": supply,
         "shelf_life": shelf_life,
         "ablation": ablation,
         "secondary_sensitivity": secondary_sensitivity,
+        "coverage_equity": coverage_equity,
         "idle_slots": idle_slots,
         "tuning": tuning,
+        "tuning_freshness": tuning_freshness,
     }
 
 
