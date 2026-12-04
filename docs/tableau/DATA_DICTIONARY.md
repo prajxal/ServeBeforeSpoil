@@ -106,11 +106,11 @@ Each assigned order has 3 rows (`point_order` `1 -> 2 -> 3`) so Tableau Path she
 
 ---
 
-## 5. `baseline_comparison.csv` (158 rows — 12 benchmark methods/bounds × reported KPIs)
+## 5. `baseline_comparison.csv` (186 rows — 14 benchmark methods/bounds × reported KPIs)
 
 | Column | Type | Provenance | Meaning |
 | --- | --- | --- | --- |
-| `method` | string | Model / Derived | Method or bound (`slot_lsa_strict`, `slot_lsa_strict_balanced`, `slot_lsa_soft`, `slot_lsa_untuned`, `priority_greedy`, `edf_basic`, `rounds_hungarian`, `nearest_greedy`, `fifo`, `random`, `pure_distance_optimum`, `perishable_upper_bound`). |
+| `method` | string | Model / Derived | Method or bound (`slot_lsa_strict`, `slot_lsa_strict_shortest`, `slot_lsa_strict_balanced`, `slot_lsa_soft`, `slot_lsa_untuned`, `priority_greedy`, `edf_basic`, `rounds_hungarian`, `rounds_hungarian_soft`, `nearest_greedy`, `fifo`, `random`, `pure_distance_optimum`, `perishable_upper_bound`). |
 | `kpi` | string | Model / Derived | Metric identifier (`served_pct`, `perishable_served_pct`, `perishable_spoiled_count`, `mean_freshness_at_pickup`, `mean_wait_min_perishable`, `mean_wait_min_non_perishable`, `mean_volunteer_km`, `total_km`, `slot_utilisation`, `mean_capacity_utilisation`, `load_gini`, `perishables_served`, `perishable_pct_of_bound`, `solve_time_ms`). |
 | `mean` | float | Model / Derived | Mean across 30 held-out test seeds (`42–71`). |
 | `std` | float | Model / Derived | Sample standard deviation across seeds. |
@@ -142,14 +142,14 @@ Each assigned order has 3 rows (`point_order` `1 -> 2 -> 3`) so Tableau Path she
 
 ---
 
-## 7. `supply_sweep.csv` (60 rows — 5 slot lengths × 12 methods, 30 test seeds)
+## 7. `supply_sweep.csv` (70 rows — 5 slot lengths × 14 methods, 30 test seeds)
 
 | Column | Type | Provenance | Meaning |
 | --- | --- | --- | --- |
 | `slot_minutes` | integer | Model / Derived | Slot length (`15`, `20`, `30`, `45`, `60`). |
 | `total_slots` | integer | Model / Derived | Discrete slots in `09:00–17:00`. |
 | `available_slots` | integer | Model / Derived | Total volunteer-slot pairs covered by shifts. |
-| `method` | string | Model / Derived | Method or bound name (`12` total). |
+| `method` | string | Model / Derived | Method or bound name (`14` total). |
 | `<11 KPI columns>` | float | Model / Derived | 30-test-seed means for `KPI_KEYS` (including `mean_capacity_utilisation`; blank where N/A for `perishable_upper_bound`). |
 | `num_seeds` | integer | Simulated | Number of test seeds (`30`: seeds `42–71`). |
 | `simulated` | boolean | Simulated | Always `True`. |

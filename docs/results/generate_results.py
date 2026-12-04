@@ -463,15 +463,15 @@ def _plot_figures(
             )
 
     offsets = {
-        "slot_lsa_strict": (-12, 18),
-        "slot_lsa_strict_shortest": (-14, -20),
-        "slot_lsa_strict_balanced": (26, 22),
-        "slot_lsa_soft": (24, 12),
+        "slot_lsa_strict": (-34, 24),
+        "slot_lsa_strict_shortest": (-14, -22),
+        "slot_lsa_strict_balanced": (28, 30),
+        "slot_lsa_soft": (22, 10),
         "slot_lsa_untuned": (8, 4),
-        "priority_greedy": (-22, 26),
+        "priority_greedy": (-6, 36),
         "edf_basic": (8, 5),
         "rounds_hungarian": (14, 14),
-        "rounds_hungarian_soft": (-48, -14),
+        "rounds_hungarian_soft": (26, -16),
         "nearest_greedy": (12, -8),
         "fifo": (-28, -12),
         "random": (-36, 6),
@@ -807,6 +807,7 @@ def _plot_figures(
     ax_d.set_ylabel("Mean Nearest-Volunteer Start Distance (km)")
     ax_d.set_xticks(dx)
     ax_d.set_xticklabels([POLICY_LABELS[m] for m in cov_methods], rotation=18, ha="right")
+    ax_d.set_ylim(0, max(unserved_kms) * 1.28)
     ax_d.grid(axis="y", linestyle=":", alpha=0.5)
     ax_d.legend(fontsize=7.5, loc="upper left", frameon=True)
 

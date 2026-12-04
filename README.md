@@ -1,6 +1,6 @@
 # ServeBeforeSpoil
 
-ServeBeforeSpoil is an exact, time-aware perishable food rescue dispatch and evaluation platform built on the Pittsburgh **FoodGo Test Dataset** (`500` orders, `50` volunteer couriers). It solves exact global `(volunteer, slot) -> order` assignments via `scipy.optimize.linear_sum_assignment`, defaults to **strict lexicographic perishable priority** (`perishable_skip_penalty = N_orders + 1` with **zero tuned hyperparameters**), quantifies exact counterfactual opportunity costs for every match, and benchmarks against slot-feasible heuristics plus distance-floor and feasibility upper-bound references.
+ServeBeforeSpoil is an exact, time-aware perishable food rescue dispatch and evaluation platform built on the Pittsburgh **FoodGo Test Dataset** (`500` orders, `50` volunteer couriers). It solves exact global `(volunteer, slot) -> order` assignments via `scipy.optimize.linear_sum_assignment`, defaults to **strict lexicographic perishable priority** (`perishable_skip_penalty = N_orders + 1`) with freshness-aware secondary weights (`distance=0.90, freshness=0.10, capacity=0.0, urgency=0.0`), quantifies exact counterfactual opportunity costs for every match, and benchmarks against slot-feasible heuristics plus distance-floor and feasibility upper-bound references.
 
 ---
 
@@ -71,7 +71,7 @@ make dev-frontend  # http://127.0.0.1:5173
 | `/evaluation/sweep` | `GET` | Cached 30-test-seed balanced-mode urgency sweep + strict-mode reference |
 | `/evaluation/supply` | `GET` | Cached 30-test-seed slot-duration sensitivity (`15, 20, 30, 45, 60` min) |
 | `/evaluation/ablation` | `GET` | Cached 30-test-seed balanced-mode scoring weight ablation |
-| `/evaluation/live` | `GET` | Live single-scenario comparison across all 7 interactive policies for a `run_id` |
+| `/evaluation/live` | `GET` | Live single-scenario comparison across all 8 interactive policies for a `run_id` |
 
 ---
 
@@ -79,23 +79,27 @@ make dev-frontend  # http://127.0.0.1:5173
 
 1. **Feasibility**: A `(volunteer v, slot s, order o)` edge is feasible iff `v` covers the entire `[slot_start, slot_end]`, `slot_start >= o.ready_time`, `slot_end <= o.spoil_deadline`, and `o.quantity <= v.capacity`.
 2. **Two Objective Modes**:
-   - **`"strict"` (product default, zero tuned hyperparameters)**: Perishable dummy skip rows carry penalty `N_orders + 1` so maximizing the global objective strictly minimizes spoiled perishables before optimizing secondary route criteria. Declared default weights are `"Shortest routes (default)"` (`distance=1.0, freshness=0.0, capacity=0.0, urgency=0.0`), alongside preset `"Balanced criteria"` (`0.4375 / 0.3125 / 0.25 / 0.0`). Because `urgency` is constant per order and priority is enforced by the skip penalty, the Urgency slider is disabled in strict mode.
-   - **`"balanced"` (Step 7 soft mode)**: Skip penalty `0`, allowing the active Urgency slider (`0.45` soft default tuned strictly on separate `TUNING_SEEDS = 100..129`) to trade spoilage off against route criteria.
-3. **Exact One-Shot Solver (`slot_lsa`)**: Builds the `(R + N) x N` cost matrix over active `(volunteer, slot)` rows (`cost = 1 - total_score`) plus `N` diagonal dummy skip rows (`1.0` for non-perishable, `1.0 + penalty` for perishable) and solves globally via one `scipy.optimize.linear_sum_assignment` call.
+   - **`"strict"` (product default)**: Perishable dummy skip rows carry penalty `N_orders + 1` so maximizing the global objective strictly minimizes spoiled perishables before optimizing secondary route criteria. Three named UI presets are provided: **`"Fresh & short (default)"`** (`0.90 distance / 0.10 freshness`, selected on disjoint `TUNING_SEEDS = 100..129` as the smallest freshness weight achieving `>= 0.95` of `priority_greedy` mean freshness), **`"Shortest routes"`** (`1.0 / 0.0 / 0.0 / 0.0`, zero-tuning distance reference), and **`"Balanced criteria"`** (`0.4375 / 0.3125 / 0.25 / 0.0`). Because `urgency` is constant per order and priority is enforced by the skip penalty, the Urgency slider is disabled in strict mode.
+   - **`"balanced"` (Step 7 soft mode)**: Skip penalty `0`, allowing the active Urgency slider (`0.45` soft default tuned strictly on `TUNING_SEEDS = 100..129`) to trade spoilage off against route criteria.
+3. **Exact One-Shot Solver (`slot_lsa`)**: Builds the `(R + N) x N` cost matrix over active `(volunteer, slot)` rows (`cost = 1 - total_score`) plus `N` diagonal dummy skip rows (`1.0` for non-perishable, `1.0 + penalty` for perishable) and solves globally via one `scipy.optimize.linear_sum_assignment` call. Every benchmark method declares explicit weights in `METHOD_CONFIGS` (see `docs/results/tables/method_configs.md`).
 4. **Counterfactual Explainability**: Forces an alternative `(v_alt, s_alt)` edge and re-solves the remaining problem under the active objective (including `perishable_skip_penalty` in strict mode) to report exact objective opportunity cost, secondary `delta_total_score`, `delta_perishables_spoiled`, and `delta_mean_km`, prominently surfacing when an alternative `"would spoil k more perishable(s)"`.
 
 ---
 
 ## Results Summary (`TEST_SEEDS = 42..71`)
 
-Evaluated across `30` held-out test seeds (`slot_minutes=30`, `use_end_location=True`, fixed modes & weights; `TUNING_SEEDS = 100..129` used exclusively for the retained `slot_lsa_soft` comparison):
+Evaluated across `30` held-out test seeds (`slot_minutes=30`, `use_end_location=True`, explicit per-method configs; `TUNING_SEEDS = 100..129` used strictly for parameter selection):
 
-- **`slot_lsa_strict` (default, zero tuning)** saves **`100.00 +/- 0.00%`** of perishables (**`0.00 +/- 0.00`** spoiled — achieving `100.00%` of the `perishable_upper_bound` on all `30/30` seeds) at **`62.58 +/- 0.48 km/volunteer`** (`~32.5 ms` solve time).
-- **Price of priority & heuristic gap**: Against the unprioritized distance floor `pure_distance_optimum` (`59.72 +/- 0.51 km/vol`, `35.70 +/- 0.94` spoiled perishables), strict perishable priority costs only **`+2.86 +/- 0.11 km/vol`** (`+4.80%`). Against the strongest heuristic `priority_greedy` (`100.00%` saved, `67.86 +/- 0.60 km/vol`), `slot_lsa_strict` ties on spoilage (`30/30` seeds) while reducing distance on **`30/30` seeds** (`-5.28 +/- 0.22 km/vol`, **`7.77%`** heuristic gap).
-- **Across all supply (`15m–60m`) and shelf-life (`x0.5–x1.5`) regimes**, `slot_lsa_strict` achieves **`100.00%` of the feasibility upper bound** (`0.00` spoiled for `15–45m`; `5.17 +/- 0.85` at `60m`) and beats `priority_greedy` on volunteer km in every regime (`100.99` vs `127.98`, `102.41` vs `113.57`, `62.58` vs `67.86`, `39.16` vs `43.76`, `33.37` vs `37.42` km/vol).
-- **Secondary criteria sensitivity**: Adding `0.1` Freshness weight (`distance=0.9`) raises `mean_freshness_at_pickup` from `0.752` to `0.905` (`+0.152`) for `+0.24 km/vol`, while `0.1` Capacity weight raises `mean_capacity_utilisation` from `0.561` to `0.598` (`+0.037`) for `+0.77 km/vol`, both with `0.00` spoilage.
+- **`slot_lsa_strict` (default, `0.90/0.10`)** saves **`100.00 +/- 0.00%`** of perishables (**`0.00 +/- 0.00`** spoiled — matching `perishable_upper_bound` on `30/30` seeds) with **`0.905 +/- 0.004`** pickup freshness at **`62.82 +/- 0.47 km/volunteer`** (`31.4 ms` solve time). Compared to `slot_lsa_strict_shortest` (`1.0/0/0/0`: `62.58 +/- 0.48 km/vol`, `0.752` freshness), `+0.10` freshness restores `+0.152` freshness for `+0.24 km/vol`.
+- **Against every baseline & variant (`14` methods total)**:
+  - **`priority_greedy`** (`0.00` spoiled, `0.944` freshness, `67.86 +/- 0.60 km/vol`): `slot_lsa_strict` ties `30/30` on spoilage while cutting route distance on **`30/30` seeds** (`-5.04 +/- 0.22 km/vol`, `7.42%` reduction).
+  - **`rounds_hungarian`** (distance-only myopic per-slot LSA, same weights as `strict_shortest`): spoils **`41.67 +/- 1.42`** perishables (`53.18%` saved, `61.37 km/vol`); `slot_lsa_strict` wins `30/30` on spoilage (`-41.67` spoiled).
+  - **`rounds_hungarian_soft`** (`SOFT_TUNED_WEIGHTS` per-slot LSA): spoils **`1.43 +/- 0.45`** perishables (`98.39%` saved, `76.35 km/vol`); `slot_lsa_strict` wins `23/30` on spoilage (7 ties) and `30/30` on distance (`-13.53 km/vol`).
+  - **`slot_lsa_soft`** (`0.40` spoiled, `72.76 km/vol`) and **`edf_basic`** (`9.53` spoiled, `100.40 km/vol`): `slot_lsa_strict` wins `10/30` (20 ties) and `30/30` on spoilage respectively while beating both `30/30` on distance.
+- **Price of priority**: `slot_lsa_strict_shortest` costs **`+3.10 +/- 0.12 km/vol`** (`+5.19%`) over unprioritized `pure_distance_optimum` (`59.72 +/- 0.51 km/vol`, `35.70` spoiled).
+- **Spatial equity caveat**: Because `332` volunteer-slots cannot serve all `500` orders, unserved non-perishables skew farther from volunteer starts (`2.69 km` unserved vs. `1.83 km` served; `Q1` nearest quintile `78.6%` served vs. `Q5` farthest quintile `42.0%` for `slot_lsa_strict`). Full disclosure and `0.95` freshness-rule caveat are documented in [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
-Full test-seed tables (with `slot_lsa_strict_balanced`, `slot_lsa_soft`, `slot_lsa_untuned`, reference bounds), secondary sensitivity sweeps, and 300-dpi figures are auto-generated from the shared evaluation engine in [docs/results/RESULTS.md](docs/results/RESULTS.md) via `make results`.
+Full test-seed tables (all `14` methods), freshness & urgency tuning tables, spatial equity quintiles, and 300-dpi figures are auto-generated from the shared evaluation engine in [docs/results/RESULTS.md](docs/results/RESULTS.md) via `make results`.
 
 ---
 
