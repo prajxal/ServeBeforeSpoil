@@ -14,6 +14,7 @@ from app.engine.scenario import (
     ScenarioMode,
     parse_hhmm,
 )
+from app.engine.scoring import PriorityMode
 
 UnassignedReason = Literal["no_feasible_slot", "outcompeted"]
 
@@ -135,13 +136,20 @@ class ScenarioConfigOut(BaseModel):
 
 
 class AssignmentRequest(BaseModel):
+    priority_mode: PriorityMode = Field(
+        default="strict",
+        description=(
+            "Perishable priority mode: 'strict' (lexicographic skip penalty M = N_orders + 1 "
+            "with shortest-route default weights) or 'balanced' (soft penalty 0 urgency trade-off)."
+        ),
+    )
     weights: dict[str, float] | None = Field(
         default=None,
         description=(
             "Optional component weights dict with keys 'distance', 'freshness', 'capacity', "
             "and 'urgency'. Weights are normalized to sum to 1.0."
         ),
-        examples=[{"distance": 0.2406, "freshness": 0.1719, "capacity": 0.1375, "urgency": 0.45}],
+        examples=[{"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0}],
     )
     scenario: ScenarioConfigIn | None = Field(
         default=None,
@@ -196,7 +204,8 @@ class UnassignedOrderOut(BaseModel):
 
 
 class AssignmentsResponse(BaseModel):
-    run_id: str = Field(..., description="Stable hash of normalized weights and scenario config.")
+    run_id: str = Field(..., description="Stable hash of normalized weights, priority_mode, and scenario config.")
+    priority_mode: PriorityMode = Field(..., description="Perishable priority mode used ('strict' or 'balanced').")
     scenario: ScenarioConfigOut = Field(..., description="Scenario configuration used for this run.")
     weights: dict[str, float] = Field(..., description="Normalized weights used for matching.")
     total_slots: int = Field(..., description="Total discrete slots across the dispatch day.")
@@ -221,10 +230,13 @@ class CounterfactualImpactOut(BaseModel):
     opportunity_cost_score: float = Field(
         ...,
         ge=0.0,
-        description="Global total_score loss (>= 0) from forcing this alternative instead of actual optimum.",
+        description=(
+            "Global objective loss (>= 0, including perishable skip penalty in strict mode) "
+            "from forcing this alternative instead of actual optimum."
+        ),
     )
     delta_total_score: float = Field(
-        ..., description="Change in global total_score (counterfactual - actual, <= 0)."
+        ..., description="Change in global secondary total_score (counterfactual - actual)."
     )
     delta_perishables_served: int = Field(
         ..., description="Change in perishable orders served (counterfactual - actual)."
@@ -332,6 +344,7 @@ class BestBaselineComparison(BaseModel):
 
 class MetricsResponse(BaseModel):
     run_id: str = Field(..., description="Run ID these KPIs correspond to.")
+    priority_mode: PriorityMode = Field(..., description="Perishable priority mode used for this run.")
     scenario_id: str = Field(..., description="Scenario ID for this run.")
     simulated: bool = Field(..., description="Whether scenario windows and shelf lives are simulated.")
     served_pct: float = Field(..., description="Percentage of total orders served (0-100).")
@@ -356,6 +369,9 @@ class MetricsResponse(BaseModel):
     total_km: float = Field(..., description="Total route distance in km across all served orders.")
     slot_utilisation: float = Field(
         ..., description="Fraction of available volunteer-slots used (used_slots / available_slots)."
+    )
+    mean_capacity_utilisation: float = Field(
+        ..., description="Mean order quantity / volunteer capacity ratio across served assignments."
     )
     load_gini: float = Field(
         ..., description="Gini coefficient of assigned order counts across all volunteers [0, 1)."

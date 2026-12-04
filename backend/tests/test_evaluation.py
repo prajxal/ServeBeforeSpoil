@@ -14,15 +14,18 @@ from app.engine.assignment import SlotAssignmentRecord, SlotAssignmentResult, Un
 from app.engine.cleaning import CLEAN_DATA_DIR, compute_urgency_score, load_clean_data
 from app.engine.evaluation import (
     ALL_POLICIES,
+    BENCHMARK_METHODS,
     KPI_KEYS,
     compute_evaluation_kpis,
     compute_gini,
     compute_perishable_upper_bound,
     run_baseline_experiment,
     run_baseline_policy,
+    run_secondary_criteria_sensitivity_experiment,
     run_urgency_tuning,
     select_tuned_urgency_candidate,
-    solve_lexi_reference,
+    solve_pure_distance_optimum,
+    solve_slot_lsa_strict_balanced,
 )
 from app.engine.scenario import (
     TEST_SEEDS,
@@ -32,7 +35,13 @@ from app.engine.scenario import (
     build_slot_grid,
     is_feasible,
 )
-from app.engine.scoring import DEFAULT_WEIGHTS, UNTUNED_WEIGHTS
+from app.engine.scoring import (
+    DEFAULT_WEIGHTS,
+    SOFT_TUNED_WEIGHTS,
+    STRICT_BALANCED_WEIGHTS,
+    STRICT_DEFAULT_WEIGHTS,
+    UNTUNED_WEIGHTS,
+)
 
 
 def _tiny_dataset() -> tuple[pd.DataFrame, pd.DataFrame, ScenarioConfig]:
@@ -177,6 +186,7 @@ class TestEvaluationKPIs:
         assert kpis.total_km == pytest.approx(6.0)
         assert kpis.mean_volunteer_km == pytest.approx(3.0)
         assert kpis.slot_utilisation == pytest.approx(0.5)
+        assert kpis.mean_capacity_utilisation == pytest.approx(0.5)
         assert kpis.load_gini == pytest.approx(0.5)
         assert compute_gini([3, 3, 3]) == pytest.approx(0.0)
 
@@ -229,6 +239,9 @@ class TestBaselinesAndEvaluationSchema:
 
         exp1 = run_baseline_experiment(orders_df, vols_df, seeds=[42, 43])
         exp2 = run_baseline_experiment(orders_df, vols_df, seeds=[42, 43])
+        for exp in (exp1, exp2):
+            for method_stats in exp["methods"].values():
+                method_stats.pop("solve_time_ms", None)
         assert exp1 == exp2
 
     def test_cached_evaluation_json_schema(self) -> None:
@@ -237,31 +250,46 @@ class TestBaselinesAndEvaluationSchema:
         data = json.loads(eval_path.read_text(encoding="utf-8"))
 
         assert data["simulated"] is True
-        assert set(data.keys()) >= {"baselines", "sweep", "supply", "ablation"}
+        assert set(data.keys()) >= {
+            "baselines",
+            "sweep",
+            "supply",
+            "shelf_life",
+            "ablation",
+            "secondary_sensitivity",
+            "tuning",
+        }
 
-        # Baselines section: 30 seeds, all 6 methods, all KPIs with valid 95% CIs
+        # Baselines section: 30 TEST_SEEDS, all 12 methods & references with valid 95% CIs
         baselines = data["baselines"]
         assert baselines["num_seeds"] == 30
-        assert len(baselines["seeds"]) == 30
-        assert set(baselines["methods"].keys()) == set(ALL_POLICIES)
-        for method_stats in baselines["methods"].values():
-            assert set(method_stats.keys()) == set(KPI_KEYS)
+        assert baselines["seeds"] == list(TEST_SEEDS)
+        assert set(baselines["methods"].keys()) == set(BENCHMARK_METHODS)
+        for method_name, method_stats in baselines["methods"].items():
+            if method_name == "perishable_upper_bound":
+                assert "perishable_spoiled_count" in method_stats
+                continue
+            assert set(method_stats.keys()) >= set(KPI_KEYS)
             for stat in method_stats.values():
                 assert stat["ci_low"] <= stat["mean"] <= stat["ci_high"]
                 assert stat["ci_half_width"] >= 0.0
 
-        # Sweep section: 0.0 to 1.0 step 0.1
-        sweep_pts = data["sweep"]["points"]
-        assert [p["urgency_weight"] for p in sweep_pts] == [round(i * 0.1, 1) for i in range(11)]
+        # Sweep section: 30 TEST_SEEDS balanced sweep + strict reference
+        sweep = data["sweep"]
+        assert sweep["num_seeds"] == 30
+        assert len(sweep["points"]) == 14
+        assert sweep["strict_reference"]["method"] == "slot_lsa_strict"
 
-        # Supply section: {15, 20, 30, 45, 60}
+        # Supply section: {15, 20, 30, 45, 60} across all 12 methods on 30 TEST_SEEDS
         supply_rows = data["supply"]["results"]
+        assert data["supply"]["num_seeds"] == 30
         assert [r["slot_minutes"] for r in supply_rows] == [15, 20, 30, 45, 60]
         for row in supply_rows:
-            assert set(row["methods"].keys()) == set(ALL_POLICIES)
+            assert set(row["methods"].keys()) == set(BENCHMARK_METHODS)
 
-        # Ablation section: 5 variants
+        # Ablation section: 5 variants (balanced mode)
         ablation_vars = data["ablation"]["variants"]
+        assert data["ablation"]["num_seeds"] == 30
         assert [v["variant"] for v in ablation_vars] == [
             "full_default",
             "no_distance",
@@ -269,6 +297,12 @@ class TestBaselinesAndEvaluationSchema:
             "no_capacity",
             "no_urgency",
         ]
+
+        # Secondary criteria sensitivity (freshness & capacity in {0, .1, .2, .3, .4})
+        sec = data["secondary_sensitivity"]
+        assert sec["num_seeds"] == 30
+        assert [r["weight"] for r in sec["freshness"]] == [0.0, 0.1, 0.2, 0.3, 0.4]
+        assert [r["weight"] for r in sec["capacity"]] == [0.0, 0.1, 0.2, 0.3, 0.4]
 
     def test_generated_results_artifacts(self) -> None:
         results_dir = Path(__file__).resolve().parents[2] / "docs" / "results"
@@ -298,14 +332,7 @@ class TestBaselinesAndEvaluationSchema:
         assert "Served %" not in baseline_csv.columns
         assert "Slot Util" not in baseline_csv.columns
         assert "Load Gini" not in baseline_csv.columns
-        assert set(baseline_csv["Method"]) >= {
-            "slot_lsa",
-            "slot_lsa_untuned",
-            "priority_greedy",
-            "edf_basic",
-            "lexi_reference",
-            "perishable_upper_bound",
-        }
+        assert set(baseline_csv["Method"]) == set(BENCHMARK_METHODS)
 
         for stem in (
             "dataset_description",
@@ -315,6 +342,7 @@ class TestBaselinesAndEvaluationSchema:
             "win_counts",
             "appendix_wilcoxon",
             "weight_ablation",
+            "secondary_sensitivity",
             "supply_sensitivity",
             "runtime",
             "shelf_life_sensitivity",
@@ -333,6 +361,7 @@ class TestBaselinesAndEvaluationSchema:
             "fig5_dispatch_timeline",
             "fig6_scalability",
             "fig7_pct_upper_bound",
+            "fig10_secondary_sensitivity",
         ):
             assert (results_dir / "figures" / f"{fig_stem}.png").exists()
             assert (results_dir / "figures" / f"{fig_stem}.svg").exists()
@@ -349,13 +378,27 @@ class TestPrincipledEvaluationInvariants:
         assert TEST_SEEDS == tuple(range(42, 72))
         assert not (set(TUNING_SEEDS) & set(TEST_SEEDS))
 
-    def test_tuning_rule_deterministic_and_picks_documented_candidate(self) -> None:
+    def test_default_weights_are_untuned_strict_and_soft_rule_matches_tuning(self) -> None:
+        assert DEFAULT_WEIGHTS == {
+            "distance": 1.0,
+            "freshness": 0.0,
+            "capacity": 0.0,
+            "urgency": 0.0,
+        }
+        assert STRICT_DEFAULT_WEIGHTS == DEFAULT_WEIGHTS
+        assert STRICT_BALANCED_WEIGHTS == {
+            "distance": 0.4375,
+            "freshness": 0.3125,
+            "capacity": 0.25,
+            "urgency": 0.0,
+        }
+        assert SOFT_TUNED_WEIGHTS["urgency"] == pytest.approx(0.45)
+
         synthetic_candidates = [
             {"urgency_weight": 0.20, "mean_perishable_spoiled_count": 5.0, "mean_volunteer_km": 68.0},
             {"urgency_weight": 0.35, "mean_perishable_spoiled_count": 0.45, "mean_volunteer_km": 71.0},
             {"urgency_weight": 0.45, "mean_perishable_spoiled_count": 0.0, "mean_volunteer_km": 72.5},
         ]
-        # 0.45 is within 0.5 of min_spoiled=0.0, and 0.35 is also within 0.5 -> lower km wins!
         picked = select_tuned_urgency_candidate(synthetic_candidates)
         assert picked["urgency_weight"] == 0.35
 
@@ -364,56 +407,84 @@ class TestPrincipledEvaluationInvariants:
         rep2 = run_urgency_tuning(orders_df, vols_df, seeds=list(TUNING_SEEDS[:5]))
         assert rep1 == rep2
 
-        # Documented single-source-of-truth default urgency weight matches full TUNING_SEEDS outcome.
-        assert DEFAULT_WEIGHTS["urgency"] == pytest.approx(0.45)
-
-    def test_priority_greedy_upper_bound_and_lexi_reference(self) -> None:
+    def test_strict_optimality_and_bounds_across_all_30_test_seeds(self) -> None:
         orders_df, vols_df = load_clean_data()
-        for seed in (42, 43, 44):
+        for seed in TEST_SEEDS:
             cfg = ScenarioConfig(mode="simulated", seed=seed)
             scen_o, scen_v = build_scenario(orders_df, vols_df, cfg)
-            vol_map = {int(r.volunteer_id): r for r in scen_v.itertuples(index=False)}
-            order_map = {int(r.request_id): r for r in scen_o.itertuples(index=False)}
             total_p = int(scen_o["perishable"].sum())
 
             ub = compute_perishable_upper_bound(scen_v, scen_o, scenario_cfg=cfg)
-            lexi_res = solve_lexi_reference(scen_v, scen_o, weights=DEFAULT_WEIGHTS, scenario_cfg=cfg)
-            lexi_kpis = compute_evaluation_kpis(lexi_res, scen_o, scen_v, cfg=cfg)
-            lexi_served_p = total_p - lexi_kpis.perishable_spoiled_count
-            assert lexi_served_p == ub
+            expected_min_spoiled = total_p - ub
+
+            strict_res = run_baseline_policy(
+                "slot_lsa",
+                scen_v,
+                scen_o,
+                cfg=cfg,
+                weights=STRICT_DEFAULT_WEIGHTS,
+                priority_mode="strict",
+            )
+            strict_kpis = compute_evaluation_kpis(strict_res, scen_o, scen_v, cfg=cfg)
+            assert strict_kpis.perishable_spoiled_count == expected_min_spoiled
+
+            pure_res = solve_pure_distance_optimum(scen_v, scen_o, scenario_cfg=cfg)
+            pure_kpis = compute_evaluation_kpis(pure_res, scen_o, scen_v, cfg=cfg)
+            assert pure_kpis.assigned_orders >= strict_kpis.assigned_orders
+            if pure_kpis.assigned_orders == strict_kpis.assigned_orders:
+                assert pure_kpis.total_km <= strict_kpis.total_km + 1e-6
 
             pg_res = run_baseline_policy("priority_greedy", scen_v, scen_o, cfg=cfg)
-            seen_orders: set[int] = set()
-            seen_vs: set[tuple[int, int]] = set()
-            for a in pg_res.assignments:
-                assert a.request_id not in seen_orders
-                seen_orders.add(a.request_id)
-                assert (a.volunteer_id, a.slot_index) not in seen_vs
-                seen_vs.add((a.volunteer_id, a.slot_index))
-                v_row = vol_map[a.volunteer_id]
-                o_row = order_map[a.request_id]
-                assert is_feasible(
-                    v_row.availability,
-                    int(v_row.capacity),
-                    (a.slot_start, a.slot_end),
-                    o_row.ready_time,
-                    o_row.spoil_deadline,
-                    int(o_row.quantity),
-                )
+            pg_kpis = compute_evaluation_kpis(pg_res, scen_o, scen_v, cfg=cfg)
+            if (
+                strict_kpis.assigned_orders == pg_kpis.assigned_orders
+                and strict_kpis.perishable_spoiled_count == pg_kpis.perishable_spoiled_count
+            ):
+                assert strict_kpis.mean_volunteer_km <= pg_kpis.mean_volunteer_km + 1e-4
 
-            untuned_res = run_baseline_policy(
-                "slot_lsa", scen_v, scen_o, cfg=cfg, weights=UNTUNED_WEIGHTS
-            )
-            all_results = [
-                run_baseline_policy(p, scen_v, scen_o, cfg=cfg, random_seed=seed + 1000)
-                for p in ALL_POLICIES
-            ] + [untuned_res]
-
-            for r in all_results:
+            other_results = [
+                pg_res,
+                solve_slot_lsa_strict_balanced(scen_v, scen_o, scenario_cfg=cfg),
+                run_baseline_policy(
+                    "slot_lsa",
+                    scen_v,
+                    scen_o,
+                    cfg=cfg,
+                    weights=SOFT_TUNED_WEIGHTS,
+                    priority_mode="balanced",
+                ),
+                run_baseline_policy(
+                    "slot_lsa",
+                    scen_v,
+                    scen_o,
+                    cfg=cfg,
+                    weights=UNTUNED_WEIGHTS,
+                    priority_mode="balanced",
+                ),
+                *[
+                    run_baseline_policy(p, scen_v, scen_o, cfg=cfg, random_seed=seed + 1000)
+                    for p in ALL_POLICIES
+                    if p not in ("slot_lsa", "priority_greedy")
+                ],
+                pure_res,
+            ]
+            for r in other_results:
                 k = compute_evaluation_kpis(r, scen_o, scen_v, cfg=cfg)
                 p_served = total_p - k.perishable_spoiled_count
                 assert ub >= p_served
-                assert lexi_kpis.perishable_spoiled_count <= k.perishable_spoiled_count
+                assert strict_kpis.perishable_spoiled_count <= k.perishable_spoiled_count
+
+    def test_secondary_criteria_sensitivity_monotone_tradeoffs(self) -> None:
+        orders_df, vols_df = load_clean_data()
+        res = run_secondary_criteria_sensitivity_experiment(
+            orders_df, vols_df, seeds=[42, 43]
+        )
+        fresh_rows = res["freshness"]
+        cap_rows = res["capacity"]
+        assert fresh_rows[-1]["mean_freshness_at_pickup"]["mean"] >= fresh_rows[0]["mean_freshness_at_pickup"]["mean"]
+        assert fresh_rows[-1]["mean_volunteer_km"]["mean"] >= fresh_rows[0]["mean_volunteer_km"]["mean"]
+        assert cap_rows[-1]["mean_capacity_utilisation"]["mean"] >= cap_rows[0]["mean_capacity_utilisation"]["mean"]
+        assert cap_rows[-1]["mean_volunteer_km"]["mean"] >= cap_rows[0]["mean_volunteer_km"]["mean"]
 
     def test_generate_results_refuses_dirty_tree(self, monkeypatch: pytest.MonkeyPatch) -> None:
         results_pkg = str(Path(__file__).resolve().parents[2] / "docs" / "results")

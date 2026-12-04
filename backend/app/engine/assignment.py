@@ -15,10 +15,12 @@ from scipy.optimize import linear_sum_assignment
 from app.engine.cleaning import load_clean_data
 from app.engine.scenario import ScenarioConfig, build_scenario, time_to_minutes
 from app.engine.scoring import (
+    PriorityMode,
     ScoreMatrix,
     SlotScoreMatrix,
     compute_score_matrix,
     compute_slot_score_matrix,
+    default_weights_for_mode,
     normalize_weights,
 )
 
@@ -80,6 +82,8 @@ class SlotAssignmentResult:
     total_slots: int
     feasible_edges: int
     solve_time_ms: float
+    priority_mode: PriorityMode = "strict"
+    perishable_skip_penalty: float = 0.0
 
     def to_dataframe(self) -> pd.DataFrame:
         """Flatten served assignments into a DataFrame for analysis."""
@@ -191,22 +195,34 @@ def _extract_slot_runner_ups(
     return runner_ups
 
 
+def strict_skip_penalty_for_orders(n_orders: int) -> float:
+    """Penalty M = N_orders + 1 guarantees no secondary-score gain outweighs 1 spoiled perishable."""
+    return float(max(0, n_orders) + 1)
+
+
 def solve_slot_assignment(
     volunteers_df: pd.DataFrame,
     orders_df: pd.DataFrame,
     weights: Mapping[str, float] | None = None,
     scenario_cfg: ScenarioConfig | None = None,
-    perishable_skip_penalty: float = 0.0,
+    perishable_skip_penalty: float | None = None,
+    priority_mode: PriorityMode = "strict",
 ) -> SlotAssignmentResult:
     """Solve the exact global (volunteer, slot) -> order assignment via one linear_sum_assignment call.
 
-    Appends one dummy 'skip' row per order (cost 1.0 on its own column, plus optional
-    perishable_skip_penalty M for lexicographic experiment references, and infeasible cost
-    elsewhere) so minimizing total cost maximizes total_score over feasible served pairs.
+    In ``"strict"`` mode (the default), perishable dummy skip rows carry penalty ``N_orders + 1``
+    so maximizing the global objective strictly minimizes spoiled perishables before optimizing
+    the weighted secondary score. In ``"balanced"`` mode, penalty is 0.0 and secondary weights
+    trade off spoilage urgency directly against route/freshness/capacity criteria.
     """
+    if priority_mode not in ("strict", "balanced"):
+        raise ValueError(f"Unsupported priority_mode: {priority_mode!r}")
+
     t0 = time.perf_counter()
     cfg = scenario_cfg if scenario_cfg is not None else ScenarioConfig()
-    norm_weights = normalize_weights(weights)
+    norm_weights = normalize_weights(
+        weights if weights is not None else default_weights_for_mode(priority_mode)
+    )
 
     if not {"ready_time", "spoil_deadline", "shelf_life_min", "simulated"} <= set(
         orders_df.columns
@@ -220,6 +236,13 @@ def solve_slot_assignment(
     n_orders = len(orders_df)
     feasible_edges = int(slot_matrix.feasible.sum())
 
+    if perishable_skip_penalty is not None:
+        resolved_penalty = max(0.0, float(perishable_skip_penalty))
+    elif priority_mode == "strict":
+        resolved_penalty = strict_skip_penalty_for_orders(n_orders)
+    else:
+        resolved_penalty = 0.0
+
     if n_orders == 0:
         return SlotAssignmentResult(
             assignments=[],
@@ -229,13 +252,15 @@ def solve_slot_assignment(
             total_slots=len(slot_matrix.slots),
             feasible_edges=0,
             solve_time_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            priority_mode=priority_mode,
+            perishable_skip_penalty=resolved_penalty,
         )
 
     # Ensure infeasible entries always strictly dominate skipping all perishable orders.
     infeasible_cost = INFEASIBLE_COST
-    if perishable_skip_penalty > 0.0:
+    if resolved_penalty > 0.0:
         infeasible_cost = max(
-            INFEASIBLE_COST, (SKIP_COST + perishable_skip_penalty + 10.0) * max(1, n_orders)
+            INFEASIBLE_COST, (SKIP_COST + resolved_penalty + 10.0) * max(1, n_orders)
         )
 
     # Build (R + N) x N cost matrix: R active (v, s) rows + N per-order dummy skip rows.
@@ -247,9 +272,9 @@ def solve_slot_assignment(
         cost_matrix[:n_rows, :] = real_costs
     diag_idx = np.arange(n_orders, dtype=np.int64)
     skip_costs = np.full(n_orders, SKIP_COST, dtype=np.float64)
-    if perishable_skip_penalty > 0.0:
+    if resolved_penalty > 0.0:
         is_perishable = orders_df["perishable"].to_numpy(dtype=bool)
-        skip_costs = np.where(is_perishable, SKIP_COST + perishable_skip_penalty, SKIP_COST)
+        skip_costs = np.where(is_perishable, SKIP_COST + resolved_penalty, SKIP_COST)
     cost_matrix[n_rows + diag_idx, diag_idx] = skip_costs
 
     row_ind, col_ind = linear_sum_assignment(cost_matrix)
@@ -304,6 +329,8 @@ def solve_slot_assignment(
         total_slots=len(slot_matrix.slots),
         feasible_edges=feasible_edges,
         solve_time_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+        priority_mode=priority_mode,
+        perishable_skip_penalty=resolved_penalty,
     )
 
 

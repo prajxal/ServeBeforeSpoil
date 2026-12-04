@@ -31,7 +31,13 @@ from app.engine.scenario import (
     ScenarioConfig,
     build_scenario,
 )
-from app.engine.scoring import SlotScoreMatrix, compute_slot_score_matrix, normalize_weights
+from app.engine.scoring import (
+    PriorityMode,
+    SlotScoreMatrix,
+    compute_slot_score_matrix,
+    default_weights_for_mode,
+    normalize_weights,
+)
 from app.schemas import (
     AlternativeExplanationOut,
     AssignmentOut,
@@ -175,9 +181,19 @@ def _get_datasets() -> tuple[pd.DataFrame, pd.DataFrame]:
     return orders_df, volunteers_df
 
 
-def _compute_run_id(weights: dict[str, float], scenario_cfg: ScenarioConfig) -> str:
-    """Compute a deterministic 12-char SHA-256 hash over normalized weights and scenario config."""
+EXPERIMENT_ONLY_METHODS = frozenset(
+    {"pure_distance_optimum", "perishable_upper_bound", "slot_lsa_strict_balanced"}
+)
+
+
+def _compute_run_id(
+    weights: dict[str, float],
+    scenario_cfg: ScenarioConfig,
+    priority_mode: PriorityMode = "strict",
+) -> str:
+    """Compute a deterministic 12-char SHA-256 hash over weights, priority_mode, and scenario."""
     payload = {
+        "priority_mode": priority_mode,
         "weights": {k: round(float(weights[k]), 10) for k in sorted(weights)},
         "scenario": scenario_cfg.to_dict(),
     }
@@ -188,10 +204,14 @@ def _compute_run_id(weights: dict[str, float], scenario_cfg: ScenarioConfig) -> 
 def _execute_and_cache_run(
     weights: dict[str, float] | None = None,
     scenario_cfg: ScenarioConfig | None = None,
+    priority_mode: PriorityMode = "strict",
 ) -> CachedRun:
     cfg = scenario_cfg if scenario_cfg is not None else ScenarioConfig()
-    norm_weights = normalize_weights(weights)
-    run_id = _compute_run_id(norm_weights, cfg)
+    resolved_weights = (
+        weights if weights is not None else default_weights_for_mode(priority_mode)
+    )
+    norm_weights = normalize_weights(resolved_weights)
+    run_id = _compute_run_id(norm_weights, cfg, priority_mode=priority_mode)
 
     cache = _get_run_cache()
     existing = cache.get(run_id)
@@ -201,7 +221,11 @@ def _execute_and_cache_run(
     base_orders, base_volunteers = _get_datasets()
     scen_orders, scen_volunteers = build_scenario(base_orders, base_volunteers, cfg)
     result = solve_slot_assignment(
-        scen_volunteers, scen_orders, weights=norm_weights, scenario_cfg=cfg
+        scen_volunteers,
+        scen_orders,
+        weights=norm_weights,
+        scenario_cfg=cfg,
+        priority_mode=priority_mode,
     )
     entry = CachedRun(
         run_id=run_id,
@@ -395,21 +419,27 @@ def list_volunteers(
 def create_assignments(
     payload: AssignmentRequest | None = Body(default=None),
 ) -> AssignmentsResponse:
+    priority_mode: PriorityMode = payload.priority_mode if payload is not None else "strict"
     weights = payload.weights if payload is not None else None
     scenario_in = payload.scenario if payload is not None else None
 
     try:
+        if priority_mode not in ("strict", "balanced"):
+            raise ValueError(f"Unsupported priority_mode: {priority_mode!r}")
         if weights is not None:
             normalize_weights(weights)
         scenario_cfg = scenario_in.to_config() if scenario_in is not None else ScenarioConfig()
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    run = _execute_and_cache_run(weights=weights, scenario_cfg=scenario_cfg)
+    run = _execute_and_cache_run(
+        weights=weights, scenario_cfg=scenario_cfg, priority_mode=priority_mode
+    )
     res = run.result
 
     return AssignmentsResponse(
         run_id=run.run_id,
+        priority_mode=res.priority_mode,
         scenario=_serialize_scenario(run.scenario_config),
         weights=res.weights,
         total_slots=res.total_slots,
@@ -650,6 +680,7 @@ def get_metrics(
 
     return MetricsResponse(
         run_id=run.run_id,
+        priority_mode=run.result.priority_mode,
         scenario_id=run.scenario_config.scenario_id,
         simulated=run.scenario_config.simulated,
         served_pct=kpis.served_pct,
@@ -661,6 +692,7 @@ def get_metrics(
         mean_volunteer_km=kpis.mean_volunteer_km,
         total_km=kpis.total_km,
         slot_utilisation=kpis.slot_utilisation,
+        mean_capacity_utilisation=kpis.mean_capacity_utilisation,
         load_gini=kpis.load_gini,
         total_orders=kpis.total_orders,
         total_volunteers=kpis.total_volunteers,
@@ -690,11 +722,21 @@ def _get_or_compute_live_baselines(run: CachedRun) -> dict:
         weights=run.result.weights,
         proposed_result=run.result,
         random_runs=30,
+        priority_mode=run.result.priority_mode,
     )
     if len(live_cache) >= MAX_CACHED_RUNS:
         live_cache.pop(next(iter(live_cache)))
     live_cache[run.run_id] = live
     return live
+
+
+def _filter_public_methods(methods_map: dict) -> dict:
+    """Exclude experiment-only reference bounds from public HTTP API evaluation responses."""
+    return {
+        name: vals
+        for name, vals in methods_map.items()
+        if name not in EXPERIMENT_ONLY_METHODS
+    }
 
 
 def _get_evaluation_report() -> dict:
@@ -720,18 +762,24 @@ def _get_evaluation_report() -> dict:
 @app.get(
     "/evaluation/baselines",
     tags=["evaluation"],
-    summary="Get 30-seed baseline comparison",
-    description="Returns cached mean and 95% Student's t confidence intervals for all 7 policies over 30 simulated scenario seeds.",
+    summary="Get 30-test-seed baseline comparison",
+    description="Returns cached mean and 95% Student's t confidence intervals across 30 TEST_SEEDS (42..71).",
 )
 def get_evaluation_baselines() -> dict:
-    return _get_evaluation_report()["baselines"]
+    raw = _get_evaluation_report()["baselines"]
+    return {
+        "num_seeds": raw["num_seeds"],
+        "seeds": raw["seeds"],
+        "simulated": raw["simulated"],
+        "methods": _filter_public_methods(raw["methods"]),
+    }
 
 
 @app.get(
     "/evaluation/sweep",
     tags=["evaluation"],
-    summary="Get urgency-weight trade-off sweep",
-    description="Returns cached urgency-weight sweep (0.0 to 1.0 in 0.1 steps) showing spoiled perishables vs mean volunteer km.",
+    summary="Get 30-test-seed urgency-weight trade-off sweep",
+    description="Returns cached 30-seed balanced-mode urgency sweep (0.0 to 1.0) plus the strict-mode reference.",
 )
 def get_evaluation_sweep() -> dict:
     return _get_evaluation_report()["sweep"]
@@ -740,18 +788,33 @@ def get_evaluation_sweep() -> dict:
 @app.get(
     "/evaluation/supply",
     tags=["evaluation"],
-    summary="Get slot-duration supply sensitivity",
-    description="Returns cached supply sensitivity across slot lengths {15, 20, 30, 45, 60} minutes per policy.",
+    summary="Get 30-test-seed slot-duration supply sensitivity",
+    description="Returns cached 30-seed means and 95% CIs across slot lengths {15, 20, 30, 45, 60} minutes.",
 )
 def get_evaluation_supply() -> dict:
-    return _get_evaluation_report()["supply"]
+    raw = _get_evaluation_report()["supply"]
+    return {
+        "num_seeds": raw["num_seeds"],
+        "seeds": raw["seeds"],
+        "simulated": raw["simulated"],
+        "slot_lengths": raw["slot_lengths"],
+        "results": [
+            {
+                "slot_minutes": row["slot_minutes"],
+                "total_slots": row["total_slots"],
+                "available_slots": row["available_slots"],
+                "methods": _filter_public_methods(row["methods"]),
+            }
+            for row in raw["results"]
+        ],
+    }
 
 
 @app.get(
     "/evaluation/ablation",
     tags=["evaluation"],
-    summary="Get scoring weight ablation results",
-    description="Returns cached ablation results setting each scoring weight component to 0 in turn.",
+    summary="Get 30-test-seed balanced-mode scoring weight ablation results",
+    description="Returns cached 30-seed ablation results setting each balanced-mode weight component to 0.",
 )
 def get_evaluation_ablation() -> dict:
     return _get_evaluation_report()["ablation"]

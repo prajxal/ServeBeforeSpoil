@@ -5,14 +5,31 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 import pandas as pd
 
 from app.engine.scenario import ScenarioConfig, compute_feasibility_matrix, time_to_minutes
 
+PriorityMode = Literal["strict", "balanced"]
+
 EARTH_RADIUS_KM = 6371.0
 WEIGHT_KEYS = ("distance", "freshness", "capacity", "urgency")
+
+# Strictly declared zero-tuning secondary criteria for strict priority mode.
+STRICT_DEFAULT_WEIGHTS: dict[str, float] = {
+    "distance": 1.0,
+    "freshness": 0.0,
+    "capacity": 0.0,
+    "urgency": 0.0,
+}
+STRICT_BALANCED_WEIGHTS: dict[str, float] = {
+    "distance": 0.4375,
+    "freshness": 0.3125,
+    "capacity": 0.25,
+    "urgency": 0.0,
+}
 UNTUNED_WEIGHTS: dict[str, float] = {
     "distance": 0.35,
     "freshness": 0.25,
@@ -35,8 +52,20 @@ def proportional_urgency_weights(
     return {k: v / total for k, v in weights.items()}
 
 
-# Tuned strictly on TUNING_SEEDS (100..129) via fixed selection rule: urgency=0.45.
-DEFAULT_WEIGHTS: dict[str, float] = proportional_urgency_weights(0.45)
+# Step 7 soft/balanced operating point (tuned strictly on TUNING_SEEDS 100..129).
+SOFT_TUNED_WEIGHTS: dict[str, float] = proportional_urgency_weights(0.45)
+
+# Product default corresponds to strict perishable priority with shortest-route secondary criterion.
+DEFAULT_WEIGHTS: dict[str, float] = dict(STRICT_DEFAULT_WEIGHTS)
+
+
+def default_weights_for_mode(priority_mode: PriorityMode) -> dict[str, float]:
+    """Return the canonical default weight vector for strict or balanced mode."""
+    if priority_mode == "strict":
+        return dict(STRICT_DEFAULT_WEIGHTS)
+    if priority_mode == "balanced":
+        return dict(SOFT_TUNED_WEIGHTS)
+    raise ValueError(f"Unsupported priority_mode: {priority_mode!r}")
 
 
 @dataclass(frozen=True)

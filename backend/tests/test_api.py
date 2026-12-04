@@ -111,6 +111,49 @@ def test_post_assignments_default_custom_and_dataset_as_is() -> None:
     assert client.post("/assignments").status_code == 200
 
 
+def test_priority_mode_roundtrip_and_distinct_run_ids() -> None:
+    strict_default = client.post("/assignments")
+    assert strict_default.status_code == 200
+    s_data = strict_default.json()
+    assert s_data["priority_mode"] == "strict"
+    assert s_data["weights"] == {
+        "distance": 1.0,
+        "freshness": 0.0,
+        "capacity": 0.0,
+        "urgency": 0.0,
+    }
+
+    # Explicit same weights with balanced mode must yield a distinct run_id and echo priority_mode
+    balanced_same_w = client.post(
+        "/assignments",
+        json={
+            "priority_mode": "balanced",
+            "weights": {"distance": 1.0, "freshness": 0.0, "capacity": 0.0, "urgency": 0.0},
+        },
+    )
+    assert balanced_same_w.status_code == 200
+    b_data = balanced_same_w.json()
+    assert b_data["priority_mode"] == "balanced"
+    assert b_data["run_id"] != s_data["run_id"]
+
+    # Balanced default weights (when weights omitted) returns tuned urgency=0.45
+    balanced_default = client.post("/assignments", json={"priority_mode": "balanced"})
+    assert balanced_default.status_code == 200
+    assert balanced_default.json()["weights"]["urgency"] == pytest.approx(0.45)
+
+    m_resp = client.get(f"/metrics?run_id={s_data['run_id']}")
+    assert m_resp.status_code == 200
+    m_json = m_resp.json()
+    assert m_json["priority_mode"] == "strict"
+    assert 0.0 < m_json["mean_capacity_utilisation"] <= 1.0
+
+    bad_mode = client.post("/assignments", json={"priority_mode": "invalid"})
+    assert bad_mode.status_code == 422
+
+    # Restore strict default as latest
+    assert client.post("/assignments").status_code == 200
+
+
 def test_post_assignments_invalid_weights_or_scenario_returns_422() -> None:
     bad_weights = client.post(
         "/assignments",
@@ -282,18 +325,27 @@ def test_evaluation_endpoints_serve_cached_json_and_live() -> None:
     assert baselines.status_code == 200
     b_data = baselines.json()
     assert b_data["num_seeds"] == 30
-    assert "slot_lsa" in b_data["methods"]
+    assert "slot_lsa_strict" in b_data["methods"]
+    assert "slot_lsa_soft" in b_data["methods"]
     assert "edf_basic" in b_data["methods"]
     assert "priority_greedy" in b_data["methods"]
-    assert "lexi_reference" not in b_data["methods"]
+    for hidden in ("pure_distance_optimum", "perishable_upper_bound", "slot_lsa_strict_balanced"):
+        assert hidden not in b_data["methods"]
 
     sweep = client.get("/evaluation/sweep")
     assert sweep.status_code == 200
-    assert len(sweep.json()["points"]) == 11
+    s_data = sweep.json()
+    assert s_data["num_seeds"] == 30
+    assert len(s_data["points"]) == 14
+    assert s_data["strict_reference"]["method"] == "slot_lsa_strict"
 
     supply = client.get("/evaluation/supply")
     assert supply.status_code == 200
-    assert supply.json()["slot_lengths"] == [15, 20, 30, 45, 60]
+    sup_data = supply.json()
+    assert sup_data["num_seeds"] == 30
+    assert sup_data["slot_lengths"] == [15, 20, 30, 45, 60]
+    for hidden in ("pure_distance_optimum", "perishable_upper_bound", "slot_lsa_strict_balanced"):
+        assert hidden not in sup_data["results"][0]["methods"]
 
     ablation = client.get("/evaluation/ablation")
     assert ablation.status_code == 200
@@ -310,7 +362,8 @@ def test_evaluation_endpoints_serve_cached_json_and_live() -> None:
         "rounds_hungarian",
         "slot_lsa",
     }
-    assert "lexi_reference" not in live.json()["policies"]
+    for hidden in ("pure_distance_optimum", "perishable_upper_bound", "slot_lsa_strict_balanced"):
+        assert hidden not in live.json()["policies"]
 
 
 def test_api_serves_from_tmp_dir_with_only_raw_csvs(
