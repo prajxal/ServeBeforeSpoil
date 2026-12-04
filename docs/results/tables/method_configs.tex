@@ -1,0 +1,24 @@
+\begin{table}[htbp]
+\centering
+\caption{Explicit Method Configurations, Modes, Weights, and Priority Handling}
+\begin{tabular}{llll}
+\hline
+Method & Mode & Explicit Weights (D/F/C/U) & Priority Handling \\
+\hline
+slot\_lsa\_strict & strict & D=0.9000, F=0.1000, C=0.0000, U=0.0000 & Strict skip penalty M = N\_orders + 1 on perishables ('Fresh \& short', tuned w\_f=0.10 on TUNING\_SEEDS) \\
+slot\_lsa\_strict\_shortest & strict & D=1.0000, F=0.0000, C=0.0000, U=0.0000 & Strict skip penalty M = N\_orders + 1 on perishables ('Shortest routes', zero tuning) \\
+slot\_lsa\_strict\_balanced & strict & D=0.4375, F=0.3125, C=0.2500, U=0.0000 & Strict skip penalty M = N\_orders + 1 on perishables ('Balanced criteria', fixed secondary weights) \\
+slot\_lsa\_soft & balanced & D=0.2406, F=0.1719, C=0.1375, U=0.4500 & Soft penalty 0; urgency weight 0.45 tuned on TUNING\_SEEDS (Task 7 operating point) \\
+slot\_lsa\_untuned & balanced & D=0.3500, F=0.2500, C=0.2000, U=0.2000 & Soft penalty 0; pre-tuning weights (0.35/0.25/0.20/0.20) \\
+priority\_greedy & heuristic & D=1.0000, F=0.0000, C=0.0000, U=0.0000 & Per-slot phase 1: perishables by (spoil\_deadline, min\_km); phase 2: nearest non-perishable pairs \\
+edf\_basic & heuristic & D=1.0000, F=0.0000, C=0.0000, U=0.0000 & Per-slot ordering by (spoil\_deadline, ready\_time, request\_id) + nearest eligible volunteer \\
+rounds\_hungarian & balanced & D=1.0000, F=0.0000, C=0.0000, U=0.0000 & Myopic per-slot LSA with distance-only weights (same secondary weights as strict\_shortest), penalty 0 \\
+rounds\_hungarian\_soft & balanced & D=0.2406, F=0.1719, C=0.1375, U=0.4500 & Myopic per-slot LSA with Step 7 SOFT\_TUNED\_WEIGHTS, penalty 0 \\
+nearest\_greedy & heuristic & D=1.0000, F=0.0000, C=0.0000, U=0.0000 & Per-slot globally shortest feasible (volunteer, order) pairs without perishable priority \\
+fifo & heuristic & D=1.0000, F=0.0000, C=0.0000, U=0.0000 & Per-slot request\_id arrival order + nearest eligible volunteer without perishable priority \\
+random & heuristic & D=1.0000, F=0.0000, C=0.0000, U=0.0000 & Per-slot uniform random eligible volunteer assignment (seeded RNG) without perishable priority \\
+pure\_distance\_optimum & balanced & D=1.0000, F=0.0000, C=0.0000, U=0.0000 & Exact global max-cardinality then minimum total km (penalty 0, distance floor) \\
+perishable\_upper\_bound & reference & N/A (graph matching) & Exact maximum-cardinality bipartite matching on perishable orders (graph bound) \\
+\hline
+\end{tabular}
+\end{table}
