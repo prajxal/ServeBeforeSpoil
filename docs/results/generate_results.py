@@ -24,7 +24,6 @@ import pandas as pd
 from matplotlib.colors import ListedColormap
 from matplotlib.patches import Patch
 from matplotlib.ticker import NullFormatter
-from scipy import stats
 
 matplotlib.use("Agg")
 
@@ -36,14 +35,19 @@ if str(BACKEND_DIR) not in sys.path:
 from app.engine.assignment import solve_slot_assignment  # noqa: E402
 from app.engine.cleaning import load_clean_data, run_cleaning_pipeline  # noqa: E402
 from app.engine.evaluation import (  # noqa: E402
-    ALL_POLICIES,
-    KPI_KEYS,
+    BENCHMARK_METHODS,
+    SOLVABLE_BENCHMARK_METHODS,
     compute_evaluation_kpis,
-    compute_perishable_upper_bound,
+    eval_benchmark_method,
+    run_ablation_experiment,
+    run_baseline_experiment,
     run_baseline_policy,
+    run_idle_slots_analysis,
+    run_secondary_criteria_sensitivity_experiment,
+    run_shelf_life_sensitivity_experiment,
+    run_supply_sensitivity_experiment,
+    run_urgency_sweep_experiment,
     run_urgency_tuning,
-    solve_lexi_reference,
-    summarize_with_t_ci,
 )
 from app.engine.explain import build_order_explanation  # noqa: E402
 from app.engine.export import export_tableau_csvs  # noqa: E402
@@ -58,10 +62,10 @@ from app.engine.scenario import (  # noqa: E402
 )
 from app.engine.scoring import (  # noqa: E402
     DEFAULT_WEIGHTS,
-    UNTUNED_WEIGHTS,
+    SOFT_TUNED_WEIGHTS,
+    STRICT_BALANCED_WEIGHTS,
+    STRICT_DEFAULT_WEIGHTS,
     compute_slot_score_matrix,
-    normalize_weights,
-    proportional_urgency_weights,
 )
 
 DEFAULT_RESULTS_DIR = Path(__file__).resolve().parent
@@ -69,48 +73,28 @@ SCREENSHOTS_DIR = REPO_ROOT / "docs" / "screenshots"
 TEST_SEED_LIST = list(TEST_SEEDS)
 TUNING_SEED_LIST = list(TUNING_SEEDS)
 
-# Method display order across main tables (policies + reference bounds).
-TABLE_METHODS: tuple[str, ...] = (
-    "slot_lsa",
-    "slot_lsa_untuned",
-    "priority_greedy",
-    "edf_basic",
-    "rounds_hungarian",
-    "nearest_greedy",
-    "fifo",
-    "random",
-    "lexi_reference",
-    "perishable_upper_bound",
-)
+TABLE_METHODS: tuple[str, ...] = BENCHMARK_METHODS
+POLICY_METHODS_FOR_PLOT: tuple[str, ...] = SOLVABLE_BENCHMARK_METHODS
 
-POLICY_METHODS_FOR_PLOT: tuple[str, ...] = (
-    "slot_lsa",
-    "slot_lsa_untuned",
-    "priority_greedy",
-    "edf_basic",
-    "rounds_hungarian",
-    "nearest_greedy",
-    "fifo",
-    "random",
-    "lexi_reference",
-)
-
-# Colour-blind-safe Okabe-Ito palette + neutral greys.
 PALETTE = {
-    "slot_lsa": "#0072B2",
-    "slot_lsa_untuned": "#56B4E9",
+    "slot_lsa_strict": "#0072B2",
+    "slot_lsa_strict_balanced": "#1D4ED8",
+    "slot_lsa_soft": "#56B4E9",
+    "slot_lsa_untuned": "#94A3B8",
     "priority_greedy": "#009E73",
     "edf_basic": "#D55E00",
     "rounds_hungarian": "#CC79A7",
     "nearest_greedy": "#2B8A3E",
     "fifo": "#E69F00",
     "random": "#64748B",
-    "lexi_reference": "#111827",
+    "pure_distance_optimum": "#0F172A",
     "perishable_upper_bound": "#334155",
 }
 
 POLICY_LABELS = {
-    "slot_lsa": "slot_lsa (Tuned)",
+    "slot_lsa_strict": "slot_lsa_strict",
+    "slot_lsa_strict_balanced": "slot_lsa_strict_bal",
+    "slot_lsa_soft": "slot_lsa_soft (Urg 0.45)",
     "slot_lsa_untuned": "slot_lsa_untuned",
     "priority_greedy": "priority_greedy",
     "edf_basic": "edf_basic",
@@ -118,7 +102,7 @@ POLICY_LABELS = {
     "nearest_greedy": "nearest_greedy",
     "fifo": "fifo",
     "random": "random",
-    "lexi_reference": "lexi_reference",
+    "pure_distance_optimum": "pure_dist_opt",
     "perishable_upper_bound": "perishable_upper_bound",
 }
 
@@ -238,502 +222,46 @@ def _add_number(
     }
 
 
-def _eval_method_on_scenario(
-    method: str,
-    scen_vols: pd.DataFrame,
-    scen_orders: pd.DataFrame,
-    cfg: ScenarioConfig,
-) -> dict[str, Any]:
-    """Run any dispatch policy or reference variant cleanly on one built scenario."""
-    if method == "slot_lsa":
-        res = solve_slot_assignment(
-            scen_vols, scen_orders, weights=DEFAULT_WEIGHTS, scenario_cfg=cfg
-        )
-    elif method == "slot_lsa_untuned":
-        res = solve_slot_assignment(
-            scen_vols, scen_orders, weights=UNTUNED_WEIGHTS, scenario_cfg=cfg
-        )
-    elif method == "lexi_reference":
-        res = solve_lexi_reference(
-            scen_vols, scen_orders, weights=DEFAULT_WEIGHTS, scenario_cfg=cfg
-        )
-    elif method == "random":
-        res = run_baseline_policy(
-            "random",
-            scen_vols,
-            scen_orders,
-            cfg=cfg,
-            weights=DEFAULT_WEIGHTS,
-            random_seed=cfg.seed + 1000,
-        )
-    else:
-        res = run_baseline_policy(
-            method,  # type: ignore[arg-type]
-            scen_vols,
-            scen_orders,
-            cfg=cfg,
-            weights=DEFAULT_WEIGHTS,
-        )
-    kpis = compute_evaluation_kpis(res, scen_orders, scen_vols, cfg=cfg).to_dict()
-    total_perish = int(scen_orders["perishable"].sum())
-    perish_served = total_perish - int(kpis["perishable_spoiled_count"])
-    kpis["perishables_served"] = perish_served
-    kpis["res"] = res
-    return kpis
-
-
-def _run_test_baselines(
+def _run_paired_seed_diffs_and_hourly(
     base_orders: pd.DataFrame, base_vols: pd.DataFrame
-) -> tuple[dict[str, dict[str, dict[str, float]]], dict[str, list[dict[str, Any]]], list[int]]:
-    """Evaluate all policies + untuned + lexi_reference + upper bound on TEST_SEEDS (42..71)."""
-    metric_keys = (
-        *KPI_KEYS,
-        "perishables_served",
-        "perishable_pct_of_bound",
-    )
-    per_method_runs: dict[str, list[dict[str, Any]]] = {m: [] for m in TABLE_METHODS}
-    upper_bounds: list[int] = []
-
-    for seed in TEST_SEED_LIST:
-        cfg = ScenarioConfig(mode="simulated", seed=seed)
-        scen_o, scen_v = build_scenario(base_orders, base_vols, cfg)
-        total_p = int(scen_o["perishable"].sum())
-        ub = compute_perishable_upper_bound(scen_v, scen_o, scenario_cfg=cfg)
-        upper_bounds.append(ub)
-
-        for method in POLICY_METHODS_FOR_PLOT:
-            kpis = _eval_method_on_scenario(method, scen_v, scen_o, cfg)
-            assert kpis["perishables_served"] <= ub, (
-                f"{method} served {kpis['perishables_served']} > upper bound {ub} on seed {seed}"
-            )
-            kpis["perishable_pct_of_bound"] = (
-                round(100.0 * kpis["perishables_served"] / ub, 2) if ub > 0 else 0.0
-            )
-            per_method_runs[method].append(kpis)
-
-        # Check lexi_reference optimality property against all methods.
-        lexi_spoiled = per_method_runs["lexi_reference"][-1]["perishable_spoiled_count"]
-        for method in POLICY_METHODS_FOR_PLOT:
-            assert lexi_spoiled <= per_method_runs[method][-1]["perishable_spoiled_count"]
-
-        per_method_runs["perishable_upper_bound"].append(
-            {
-                "served_pct": float("nan"),
-                "perishable_served_pct": round(100.0 * ub / total_p, 2) if total_p > 0 else 0.0,
-                "perishable_spoiled_count": total_p - ub,
-                "mean_freshness_at_pickup": float("nan"),
-                "mean_wait_min_perishable": float("nan"),
-                "mean_wait_min_non_perishable": float("nan"),
-                "mean_volunteer_km": float("nan"),
-                "total_km": float("nan"),
-                "slot_utilisation": float("nan"),
-                "load_gini": float("nan"),
-                "perishables_served": ub,
-                "perishable_pct_of_bound": 100.0,
-            }
-        )
-
-    summary: dict[str, dict[str, dict[str, float]]] = {}
-    for method in TABLE_METHODS:
-        summary[method] = {}
-        for kpi in metric_keys:
-            vals = [float(r[kpi]) for r in per_method_runs[method]]
-            if any(np.isnan(v) for v in vals):
-                continue
-            summary[method][kpi] = summarize_with_t_ci(vals)
-    return summary, per_method_runs, upper_bounds
-
-
-def _run_win_counts_and_appendix(
-    per_method_runs: dict[str, list[dict[str, Any]]],
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Compute per-seed win counts + paired CIs, and separate Wilcoxon appendix rows."""
-    opponents = ("priority_greedy", "edf_basic", "slot_lsa_untuned", "rounds_hungarian")
-    specs = (
-        ("perishable_spoiled_count", False, "Spoiled Count"),
-        ("mean_volunteer_km", False, "Mean Vol km"),
-        ("perishable_served_pct", True, "Perishables Saved %"),
-        ("mean_freshness_at_pickup", True, "Freshness"),
-    )
-
-    win_rows: list[dict[str, Any]] = []
-    wilcoxon_rows: list[dict[str, Any]] = []
-
-    for opp in opponents:
-        for kpi_key, higher_better, label in specs:
-            wins = 0
-            ties = 0
-            losses = 0
-            diffs: list[float] = []
-            for run_lsa, run_opp in zip(
-                per_method_runs["slot_lsa"], per_method_runs[opp], strict=True
-            ):
-                v_lsa = float(run_lsa[kpi_key])
-                v_opp = float(run_opp[kpi_key])
-                diff = v_lsa - v_opp
-                diffs.append(diff)
-                if abs(diff) <= 1e-9:
-                    ties += 1
-                elif (higher_better and diff > 0.0) or (not higher_better and diff < 0.0):
-                    wins += 1
-                else:
-                    losses += 1
-
-            ci = summarize_with_t_ci(diffs)
-            win_rows.append(
-                {
-                    "Opponent": opp,
-                    "Metric": label,
-                    "kpi_key": kpi_key,
-                    "Wins (of 30)": f"{wins} of {len(diffs)}",
-                    "wins": wins,
-                    "ties": ties,
-                    "losses": losses,
-                    "Mean Diff +/- 95% CI": f"{ci['mean']:+.3f} +/- {ci['ci_half_width']:.3f}",
-                    "mean_diff": ci["mean"],
-                    "ci_half_width": ci["ci_half_width"],
-                    "ci_low": ci["ci_low"],
-                    "ci_high": ci["ci_high"],
-                }
-            )
-
-            arr = np.asarray(diffs, dtype=np.float64)
-            non_zero = arr[np.abs(arr) > 1e-12]
-            if non_zero.size == 0:
-                w_stat, p_val, rank_biserial = 0.0, 1.0, 0.0
-            else:
-                res = stats.wilcoxon(non_zero, alternative="two-sided", method="exact")
-                w_stat = float(res.statistic)
-                p_val = float(res.pvalue)
-                ranks = stats.rankdata(np.abs(non_zero))
-                w_plus = float(np.sum(ranks[non_zero > 0]))
-                w_minus = float(np.sum(ranks[non_zero < 0]))
-                total_w = w_plus + w_minus
-                rank_biserial = (w_plus - w_minus) / total_w if total_w > 0 else 0.0
-
-            wilcoxon_rows.append(
-                {
-                    "comparison": f"slot_lsa - {opp}",
-                    "kpi": kpi_key,
-                    "mean_diff": ci["mean"],
-                    "ci_low": ci["ci_low"],
-                    "ci_high": ci["ci_high"],
-                    "ci_half_width": ci["ci_half_width"],
-                    "wilcoxon_statistic": round(w_stat, 4),
-                    "p_value": float(f"{p_val:.6e}"),
-                    "rank_biserial_r": round(rank_biserial, 4),
-                }
-            )
-
-    return win_rows, wilcoxon_rows
-
-
-def _run_test_urgency_curve(
-    base_orders: pd.DataFrame, base_vols: pd.DataFrame
-) -> list[dict[str, Any]]:
-    """Compute 30-test-seed mean +/- 95% CI Pareto curve for slot_lsa across urgency weights."""
-    urg_grid = sorted({round(0.1 * i, 2) for i in range(11)} | {0.25, 0.35, 0.45})
-    scen_pairs = [
-        build_scenario(base_orders, base_vols, ScenarioConfig(mode="simulated", seed=s))
-        for s in TEST_SEED_LIST
-    ]
-    curve: list[dict[str, Any]] = []
-    for urg in urg_grid:
-        w = proportional_urgency_weights(urg, anchor_weights=UNTUNED_WEIGHTS)
-        spoiled_vals: list[float] = []
-        km_vals: list[float] = []
-        for idx, seed in enumerate(TEST_SEED_LIST):
-            cfg = ScenarioConfig(mode="simulated", seed=seed)
-            so, sv = scen_pairs[idx]
-            res = solve_slot_assignment(sv, so, weights=w, scenario_cfg=cfg)
-            kpis = compute_evaluation_kpis(res, so, sv, cfg=cfg)
-            spoiled_vals.append(float(kpis.perishable_spoiled_count))
-            km_vals.append(float(kpis.mean_volunteer_km))
-        sp_ci = summarize_with_t_ci(spoiled_vals)
-        km_ci = summarize_with_t_ci(km_vals)
-        curve.append(
-            {
-                "urgency_weight": urg,
-                "spoiled": sp_ci,
-                "km": km_ci,
-            }
-        )
-    return curve
-
-
-def _run_supply_sensitivity_30seeds(
-    base_orders: pd.DataFrame, base_vols: pd.DataFrame
-) -> list[dict[str, Any]]:
-    """Run slot duration sweep {15, 20, 30, 45, 60} across all 30 TEST_SEEDS with FIXED weights."""
-    rows: list[dict[str, Any]] = []
-    for slot_min in (15, 20, 30, 45, 60):
-        per_m: dict[str, dict[str, list[float]]] = {
-            m: {
-                "served_pct": [],
-                "perishable_served_pct": [],
-                "perishable_pct_of_bound": [],
-                "perishable_spoiled_count": [],
-                "mean_volunteer_km": [],
-                "slot_utilisation": [],
-            }
-            for m in TABLE_METHODS
-        }
-        avail_slots_val = 0
-        for seed in TEST_SEED_LIST:
-            cfg = ScenarioConfig(mode="simulated", seed=seed, slot_minutes=slot_min)
-            so, sv = build_scenario(base_orders, base_vols, cfg)
-            total_p = int(so["perishable"].sum())
-            ub = compute_perishable_upper_bound(sv, so, scenario_cfg=cfg)
-
-            for m in POLICY_METHODS_FOR_PLOT:
-                kpis = _eval_method_on_scenario(m, sv, so, cfg)
-                avail_slots_val = int(kpis["available_slots"])
-                pct_ub = round(100.0 * kpis["perishables_served"] / ub, 2) if ub > 0 else 0.0
-                per_m[m]["served_pct"].append(float(kpis["served_pct"]))
-                per_m[m]["perishable_served_pct"].append(float(kpis["perishable_served_pct"]))
-                per_m[m]["perishable_pct_of_bound"].append(pct_ub)
-                per_m[m]["perishable_spoiled_count"].append(float(kpis["perishable_spoiled_count"]))
-                per_m[m]["mean_volunteer_km"].append(float(kpis["mean_volunteer_km"]))
-                per_m[m]["slot_utilisation"].append(float(kpis["slot_utilisation"]))
-
-            per_m["perishable_upper_bound"]["perishable_served_pct"].append(
-                round(100.0 * ub / total_p, 2) if total_p > 0 else 0.0
-            )
-            per_m["perishable_upper_bound"]["perishable_pct_of_bound"].append(100.0)
-            per_m["perishable_upper_bound"]["perishable_spoiled_count"].append(float(total_p - ub))
-
-        for m in TABLE_METHODS:
-            if m == "perishable_upper_bound":
-                rows.append(
-                    {
-                        "slot_minutes": slot_min,
-                        "available_slots": avail_slots_val,
-                        "method": m,
-                        "served_pct": None,
-                        "perishable_served_pct": summarize_with_t_ci(per_m[m]["perishable_served_pct"]),
-                        "perishable_pct_of_bound": summarize_with_t_ci(per_m[m]["perishable_pct_of_bound"]),
-                        "perishable_spoiled_count": summarize_with_t_ci(per_m[m]["perishable_spoiled_count"]),
-                        "mean_volunteer_km": None,
-                        "slot_utilisation": None,
-                    }
-                )
-            else:
-                rows.append(
-                    {
-                        "slot_minutes": slot_min,
-                        "available_slots": avail_slots_val,
-                        "method": m,
-                        "served_pct": summarize_with_t_ci(per_m[m]["served_pct"]),
-                        "perishable_served_pct": summarize_with_t_ci(per_m[m]["perishable_served_pct"]),
-                        "perishable_pct_of_bound": summarize_with_t_ci(per_m[m]["perishable_pct_of_bound"]),
-                        "perishable_spoiled_count": summarize_with_t_ci(per_m[m]["perishable_spoiled_count"]),
-                        "mean_volunteer_km": summarize_with_t_ci(per_m[m]["mean_volunteer_km"]),
-                        "slot_utilisation": summarize_with_t_ci(per_m[m]["slot_utilisation"]),
-                    }
-                )
-    return rows
-
-
-def _run_shelf_life_30seeds(
-    base_orders: pd.DataFrame, base_vols: pd.DataFrame
-) -> list[dict[str, Any]]:
-    """Run shelf-life multipliers x0.5, x1.0, x1.5 across all 30 TEST_SEEDS with FIXED weights."""
-    base_choices = (90, 120, 180, 240)
-    methods = (
-        "slot_lsa",
-        "slot_lsa_untuned",
-        "priority_greedy",
-        "edf_basic",
-        "lexi_reference",
-        "perishable_upper_bound",
-    )
-    rows: list[dict[str, Any]] = []
-    for mult in (0.5, 1.0, 1.5):
-        scaled = tuple(int(round(c * mult)) for c in base_choices)
-        per_m: dict[str, dict[str, list[float]]] = {
-            m: {
-                "perishable_served_pct": [],
-                "perishable_pct_of_bound": [],
-                "perishable_spoiled_count": [],
-                "mean_volunteer_km": [],
-                "mean_freshness_at_pickup": [],
-            }
-            for m in methods
-        }
-        for seed in TEST_SEED_LIST:
-            cfg = ScenarioConfig(mode="simulated", seed=seed, shelf_life_choices=scaled)
-            so, sv = build_scenario(base_orders, base_vols, cfg)
-            total_p = int(so["perishable"].sum())
-            ub = compute_perishable_upper_bound(sv, so, scenario_cfg=cfg)
-            for m in methods:
-                if m == "perishable_upper_bound":
-                    per_m[m]["perishable_served_pct"].append(round(100.0 * ub / total_p, 2))
-                    per_m[m]["perishable_pct_of_bound"].append(100.0)
-                    per_m[m]["perishable_spoiled_count"].append(float(total_p - ub))
-                else:
-                    kpis = _eval_method_on_scenario(m, sv, so, cfg)
-                    pct_ub = round(100.0 * kpis["perishables_served"] / ub, 2) if ub > 0 else 0.0
-                    per_m[m]["perishable_served_pct"].append(float(kpis["perishable_served_pct"]))
-                    per_m[m]["perishable_pct_of_bound"].append(pct_ub)
-                    per_m[m]["perishable_spoiled_count"].append(float(kpis["perishable_spoiled_count"]))
-                    per_m[m]["mean_volunteer_km"].append(float(kpis["mean_volunteer_km"]))
-                    per_m[m]["mean_freshness_at_pickup"].append(float(kpis["mean_freshness_at_pickup"]))
-
-        for m in methods:
-            is_ub = m == "perishable_upper_bound"
-            rows.append(
-                {
-                    "multiplier": mult,
-                    "shelf_life_choices_min": str(list(scaled)),
-                    "method": m,
-                    "perishable_served_pct": summarize_with_t_ci(per_m[m]["perishable_served_pct"]),
-                    "perishable_pct_of_bound": summarize_with_t_ci(per_m[m]["perishable_pct_of_bound"]),
-                    "perishable_spoiled_count": summarize_with_t_ci(per_m[m]["perishable_spoiled_count"]),
-                    "mean_volunteer_km": None if is_ub else summarize_with_t_ci(per_m[m]["mean_volunteer_km"]),
-                    "mean_freshness_at_pickup": None if is_ub else summarize_with_t_ci(per_m[m]["mean_freshness_at_pickup"]),
-                    "simulated": True,
-                }
-            )
-    return rows
-
-
-def _run_ablation_30seeds(
-    base_orders: pd.DataFrame, base_vols: pd.DataFrame
-) -> list[dict[str, Any]]:
-    """Run single-component zero-weight ablation across all 30 TEST_SEEDS from tuned DEFAULT_WEIGHTS."""
-    variants: list[tuple[str, dict[str, float]]] = [
-        ("full_default", normalize_weights(DEFAULT_WEIGHTS)),
-        ("no_distance", normalize_weights({**DEFAULT_WEIGHTS, "distance": 0.0})),
-        ("no_freshness", normalize_weights({**DEFAULT_WEIGHTS, "freshness": 0.0})),
-        ("no_capacity", normalize_weights({**DEFAULT_WEIGHTS, "capacity": 0.0})),
-        ("no_urgency", normalize_weights({**DEFAULT_WEIGHTS, "urgency": 0.0})),
-    ]
-    scen_pairs = [
-        build_scenario(base_orders, base_vols, ScenarioConfig(mode="simulated", seed=s))
-        for s in TEST_SEED_LIST
-    ]
-
-    runs: dict[str, list[dict[str, float]]] = {name: [] for name, _ in variants}
-    for name, w in variants:
-        for idx, seed in enumerate(TEST_SEED_LIST):
-            cfg = ScenarioConfig(mode="simulated", seed=seed)
-            so, sv = scen_pairs[idx]
-            res = solve_slot_assignment(sv, so, weights=w, scenario_cfg=cfg)
-            kpis = compute_evaluation_kpis(res, so, sv, cfg=cfg).to_dict()
-            runs[name].append(kpis)
-
-    entries: list[dict[str, Any]] = []
-    base_runs = runs["full_default"]
-    for name, w in variants:
-        sp_ci = summarize_with_t_ci([r["perishable_spoiled_count"] for r in runs[name]])
-        sv_ci = summarize_with_t_ci([r["perishable_served_pct"] for r in runs[name]])
-        km_ci = summarize_with_t_ci([r["mean_volunteer_km"] for r in runs[name]])
-        fr_ci = summarize_with_t_ci([r["mean_freshness_at_pickup"] for r in runs[name]])
-        d_sp = summarize_with_t_ci(
-            [r["perishable_spoiled_count"] - b["perishable_spoiled_count"] for r, b in zip(runs[name], base_runs, strict=True)]
-        )
-        d_km = summarize_with_t_ci(
-            [r["mean_volunteer_km"] - b["mean_volunteer_km"] for r, b in zip(runs[name], base_runs, strict=True)]
-        )
-        entries.append(
-            {
-                "variant": name,
-                "weights": {k: round(v, 4) for k, v in w.items()},
-                "perishable_spoiled_count": sp_ci,
-                "perishable_served_pct": sv_ci,
-                "mean_volunteer_km": km_ci,
-                "mean_freshness_at_pickup": fr_ci,
-                "delta_spoiled": d_sp,
-                "delta_km": d_km,
-            }
-        )
-    return entries
-
-
-def _run_idle_slots_analysis(
-    base_orders: pd.DataFrame, base_vols: pd.DataFrame
-) -> list[dict[str, Any]]:
-    """Document slot-by-slot supply vs. demand and idle slots across all 30 TEST_SEEDS."""
-    cfg0 = ScenarioConfig(mode="simulated", seed=TEST_SEED_LIST[0])
-    slots = build_slot_grid(cfg0.day_start, cfg0.day_end, cfg0.slot_minutes)
-    per_slot: dict[int, dict[str, list[float]]] = {
-        idx: {
-            "avail": [],
-            "newly_ready": [],
-            "cum_ready": [],
-            "used": [],
-            "idle": [],
-        }
-        for idx in range(len(slots))
-    }
-
-    for seed in TEST_SEED_LIST:
-        cfg = ScenarioConfig(mode="simulated", seed=seed)
-        so, sv = build_scenario(base_orders, base_vols, cfg)
-        res = solve_slot_assignment(sv, so, weights=DEFAULT_WEIGHTS, scenario_cfg=cfg)
-        used_counts = Counter(a.slot_index for a in res.assignments)
-        ready_mins = [time_to_minutes(t) for t in so["ready_time"]]
-
-        prev_s_min = -1
-        for s_idx, (s_start, s_end) in enumerate(slots):
-            s_min = time_to_minutes(s_start)
-            avail = sum(
-                1 for ivs in sv["availability"] if is_volunteer_available_for_slot(ivs, s_start, s_end)
-            )
-            newly_ready = sum(1 for rm in ready_mins if prev_s_min < rm <= s_min)
-            cum_ready = sum(1 for rm in ready_mins if rm <= s_min)
-            used = used_counts.get(s_idx, 0)
-            per_slot[s_idx]["avail"].append(float(avail))
-            per_slot[s_idx]["newly_ready"].append(float(newly_ready))
-            per_slot[s_idx]["cum_ready"].append(float(cum_ready))
-            per_slot[s_idx]["used"].append(float(used))
-            per_slot[s_idx]["idle"].append(float(avail - used))
-            prev_s_min = s_min
-
-    rows: list[dict[str, Any]] = []
-    for s_idx, (s_start, s_end) in enumerate(slots):
-        av = int(round(per_slot[s_idx]["avail"][0]))
-        nr_ci = summarize_with_t_ci(per_slot[s_idx]["newly_ready"])
-        cr_ci = summarize_with_t_ci(per_slot[s_idx]["cum_ready"])
-        us_ci = summarize_with_t_ci(per_slot[s_idx]["used"])
-        id_ci = summarize_with_t_ci(per_slot[s_idx]["idle"])
-        rows.append(
-            {
-                "hour_bucket": f"{s_start.hour:02d}:00-{s_start.hour + 1:02d}:00",
-                "slot_window": f"{s_start.strftime('%H:%M')}-{s_end.strftime('%H:%M')}",
-                "volunteers_available": av,
-                "newly_ready_mean": round(nr_ci["mean"], 2),
-                "cum_ready_mean": round(cr_ci["mean"], 2),
-                "used_slots_mean": round(us_ci["mean"], 2),
-                "idle_slots_mean": round(id_ci["mean"], 2),
-                "idle_slots_ci": round(id_ci["ci_half_width"], 2),
-                "note": "Demand-starved (ready < avail)" if id_ci["mean"] > 0.0 else "Supply-saturated",
-            }
-        )
-    return rows
-
-
-def _run_hourly_perishables_30seeds(
-    base_orders: pd.DataFrame, base_vols: pd.DataFrame
-) -> list[dict[str, Any]]:
-    """Aggregate perishable orders ready and served per hour of day across 30 TEST_SEEDS."""
+) -> tuple[list[dict[str, float]], list[dict[str, Any]]]:
+    """Compute per-seed strict vs priority_greedy diffs (fig4) and hourly perishables."""
     hours = range(9, 17)
     stats_by_h: dict[int, dict[str, list[float]]] = {
-        h: {"ready": [], "slot_lsa": [], "priority_greedy": [], "edf_basic": []}
+        h: {"ready": [], "slot_lsa_strict": [], "priority_greedy": [], "edf_basic": []}
         for h in hours
     }
+    paired_diffs: list[dict[str, float]] = []
+
     for seed in TEST_SEED_LIST:
         cfg = ScenarioConfig(mode="simulated", seed=seed)
         so, sv = build_scenario(base_orders, base_vols, cfg)
+        res_strict = solve_slot_assignment(
+            sv, so, weights=STRICT_DEFAULT_WEIGHTS, scenario_cfg=cfg, priority_mode="strict"
+        )
+        res_pg = run_baseline_policy(
+            "priority_greedy", sv, so, cfg=cfg, weights=STRICT_DEFAULT_WEIGHTS
+        )
+        res_edf = run_baseline_policy(
+            "edf_basic", sv, so, cfg=cfg, weights=STRICT_DEFAULT_WEIGHTS
+        )
+
+        k_strict = compute_evaluation_kpis(res_strict, so, sv, cfg=cfg)
+        k_pg = compute_evaluation_kpis(res_pg, so, sv, cfg=cfg)
+        paired_diffs.append(
+            {
+                "seed": float(seed),
+                "delta_perishable_pct": k_strict.perishable_served_pct - k_pg.perishable_served_pct,
+                "delta_mean_km": k_strict.mean_volunteer_km - k_pg.mean_volunteer_km,
+            }
+        )
+
         perish_df = so[so["perishable"]]
         ready_hour_by_req = {
             int(r.request_id): r.ready_time.hour for r in perish_df.itertuples(index=False)
         }
-        res_lsa = solve_slot_assignment(sv, so, weights=DEFAULT_WEIGHTS, scenario_cfg=cfg)
-        res_pg = run_baseline_policy("priority_greedy", sv, so, cfg=cfg, weights=DEFAULT_WEIGHTS)
-        res_edf = run_baseline_policy("edf_basic", sv, so, cfg=cfg, weights=DEFAULT_WEIGHTS)
         served_sets = {
-            "slot_lsa": {a.request_id for a in res_lsa.assignments},
+            "slot_lsa_strict": {a.request_id for a in res_strict.assignments},
             "priority_greedy": {a.request_id for a in res_pg.assignments},
             "edf_basic": {a.request_id for a in res_edf.assignments},
         }
@@ -743,31 +271,35 @@ def _run_hourly_perishables_30seeds(
             for m, sset in served_sets.items():
                 stats_by_h[h][m].append(float(sum(1 for req in h_reqs if req in sset)))
 
-    rows: list[dict[str, Any]] = []
+    hourly_rows: list[dict[str, Any]] = []
     for h in hours:
         r_mean = float(np.mean(stats_by_h[h]["ready"]))
-        lsa_mean = float(np.mean(stats_by_h[h]["slot_lsa"]))
+        lsa_mean = float(np.mean(stats_by_h[h]["slot_lsa_strict"]))
         pg_mean = float(np.mean(stats_by_h[h]["priority_greedy"]))
         edf_mean = float(np.mean(stats_by_h[h]["edf_basic"]))
-        rows.append(
+        hourly_rows.append(
             {
                 "hour_window": f"{h:02d}:00-{h + 1:02d}:00",
                 "perishable_ready_mean": round(r_mean, 2),
-                "slot_lsa_served_mean": round(lsa_mean, 2),
-                "slot_lsa_saved_pct": round(lsa_mean / r_mean * 100.0, 2) if r_mean > 0 else 0.0,
+                "slot_lsa_strict_served_mean": round(lsa_mean, 2),
+                "slot_lsa_strict_saved_pct": round(lsa_mean / r_mean * 100.0, 2)
+                if r_mean > 0
+                else 0.0,
                 "priority_greedy_served_mean": round(pg_mean, 2),
-                "priority_greedy_saved_pct": round(pg_mean / r_mean * 100.0, 2) if r_mean > 0 else 0.0,
+                "priority_greedy_saved_pct": round(pg_mean / r_mean * 100.0, 2)
+                if r_mean > 0
+                else 0.0,
                 "edf_basic_served_mean": round(edf_mean, 2),
                 "edf_basic_saved_pct": round(edf_mean / r_mean * 100.0, 2) if r_mean > 0 else 0.0,
             }
         )
-    return rows
+    return paired_diffs, hourly_rows
 
 
 def _run_scalability_experiment(
     base_orders: pd.DataFrame, base_vols: pd.DataFrame
 ) -> list[dict[str, Any]]:
-    """Synthetic coordinate-jittered scaling benchmark N in {500, 1000, 2000, 5000}."""
+    """Synthetic coordinate-jittered scaling benchmark N in {500, 1000, 2000, 5000} in strict mode."""
     cfg = ScenarioConfig(mode="simulated", seed=42)
     rows: list[dict[str, Any]] = []
     for n_target in (500, 1000, 2000, 5000):
@@ -799,7 +331,11 @@ def _run_scalability_experiment(
         scen_o, scen_v = build_scenario(syn_o, syn_v, cfg)
         t0 = time.perf_counter()
         res = solve_slot_assignment(
-            scen_v, scen_o, weights=DEFAULT_WEIGHTS, scenario_cfg=cfg
+            scen_v,
+            scen_o,
+            weights=STRICT_DEFAULT_WEIGHTS,
+            scenario_cfg=cfg,
+            priority_mode="strict",
         )
         solve_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         rows.append(
@@ -819,55 +355,84 @@ def _run_scalability_experiment(
 def _plot_figures(
     figures_dir: Path,
     baseline_summary: dict[str, dict[str, dict[str, float]]],
-    per_method_runs: dict[str, list[dict[str, Any]]],
-    pareto_curve: list[dict[str, Any]],
+    paired_diffs: list[dict[str, float]],
+    sweep_report: dict[str, Any],
     supply_rows: list[dict[str, Any]],
+    secondary_report: dict[str, Any],
     scen_orders: pd.DataFrame,
     scen_vols: pd.DataFrame,
     default_res: Any,
     scalability_rows: list[dict[str, Any]],
 ) -> None:
-    plt.rcParams.update({"font.size": 9.5, "axes.labelsize": 10, "xtick.labelsize": 8.5, "ytick.labelsize": 8.5})
+    plt.rcParams.update(
+        {"font.size": 9.5, "axes.labelsize": 10, "xtick.labelsize": 8.5, "ytick.labelsize": 8.5}
+    )
 
-    # Fig 1: Baseline comparison (Perishables Saved % and Mean Route Distance km across 30 TEST_SEEDS)
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.6, 3.6))
+    # Fig 1: Baseline comparison across all 11 solvable methods (30 TEST_SEEDS, 95% CI)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8.4, 3.8))
     x = np.arange(len(POLICY_METHODS_FOR_PLOT))
     colors = [PALETTE[m] for m in POLICY_METHODS_FOR_PLOT]
     labels = [POLICY_LABELS[m] for m in POLICY_METHODS_FOR_PLOT]
 
-    p_means = [baseline_summary[m]["perishable_served_pct"]["mean"] for m in POLICY_METHODS_FOR_PLOT]
-    p_cis = [baseline_summary[m]["perishable_served_pct"]["ci_half_width"] for m in POLICY_METHODS_FOR_PLOT]
+    p_means = [
+        baseline_summary[m]["perishable_served_pct"]["mean"] for m in POLICY_METHODS_FOR_PLOT
+    ]
+    p_cis = [
+        baseline_summary[m]["perishable_served_pct"]["ci_half_width"]
+        for m in POLICY_METHODS_FOR_PLOT
+    ]
     ax1.bar(x, p_means, yerr=p_cis, capsize=3, color=colors, edgecolor="#1e293b", linewidth=0.6)
     ax1.set_ylabel("Perishables Saved (%)")
     ax1.set_xticks(x)
-    ax1.set_xticklabels(labels, rotation=32, ha="right")
-    ax1.set_ylim(0, 108)
+    ax1.set_xticklabels(labels, rotation=36, ha="right")
+    ax1.set_ylim(0, 110)
     ax1.grid(axis="y", linestyle=":", alpha=0.5)
 
-    km_means = [baseline_summary[m]["mean_volunteer_km"]["mean"] for m in POLICY_METHODS_FOR_PLOT]
-    km_cis = [baseline_summary[m]["mean_volunteer_km"]["ci_half_width"] for m in POLICY_METHODS_FOR_PLOT]
+    km_means = [
+        baseline_summary[m]["mean_volunteer_km"]["mean"] for m in POLICY_METHODS_FOR_PLOT
+    ]
+    km_cis = [
+        baseline_summary[m]["mean_volunteer_km"]["ci_half_width"]
+        for m in POLICY_METHODS_FOR_PLOT
+    ]
     ax2.bar(x, km_means, yerr=km_cis, capsize=3, color=colors, edgecolor="#1e293b", linewidth=0.6)
     ax2.set_ylabel("Mean Route Distance per Volunteer (km)")
     ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, rotation=32, ha="right")
+    ax2.set_xticklabels(labels, rotation=36, ha="right")
     ax2.grid(axis="y", linestyle=":", alpha=0.5)
     fig.tight_layout()
     _save_figure(fig, figures_dir, "fig1_baseline_comparison")
 
-    # Fig 2: 30-Test-Seed Pareto Figure (x = mean_volunteer_km, y = mean spoiled perishables)
-    fig, ax = plt.subplots(figsize=(6.8, 4.4))
-    c_kms = [pt["km"]["mean"] for pt in pareto_curve]
-    c_sp = [pt["spoiled"]["mean"] for pt in pareto_curve]
-    ax.plot(c_kms, c_sp, "--", color="#94a3b8", linewidth=1.6, label="slot_lsa urgency curve (0.0 -> 1.0)")
+    # Fig 2: 30-Test-Seed Pareto Figure (spoiled vs volunteer km + balanced urgency sweep + floor)
+    fig, ax = plt.subplots(figsize=(7.2, 4.6))
+    c_kms = [pt["mean_volunteer_km"] for pt in sweep_report["points"]]
+    c_sp = [pt["perishable_spoiled_count"] for pt in sweep_report["points"]]
+    ax.plot(
+        c_kms,
+        c_sp,
+        "--",
+        color="#94a3b8",
+        linewidth=1.5,
+        label="Balanced-mode urgency sweep (0.0 -> 1.0)",
+    )
 
-    # Label non-tuned curve checkpoints cleanly
-    for pt in pareto_curve:
+    for pt in sweep_report["points"]:
         if pt["urgency_weight"] in (0.0, 0.3, 1.0):
-            ax.scatter([pt["km"]["mean"]], [pt["spoiled"]["mean"]], color="#64748b", s=24, zorder=3)
-            xy_off = (6, -12) if pt["urgency_weight"] == 0.0 else ((-34, -2) if pt["urgency_weight"] == 0.3 else (6, 4))
+            ax.scatter(
+                [pt["mean_volunteer_km"]],
+                [pt["perishable_spoiled_count"]],
+                color="#64748b",
+                s=22,
+                zorder=3,
+            )
+            xy_off = (
+                (6, -11)
+                if pt["urgency_weight"] == 0.0
+                else ((-34, -2) if pt["urgency_weight"] == 0.3 else (-10, 6))
+            )
             ax.annotate(
                 f"w_u={pt['urgency_weight']:.1f}",
-                (pt["km"]["mean"], pt["spoiled"]["mean"]),
+                (pt["mean_volunteer_km"], pt["perishable_spoiled_count"]),
                 textcoords="offset points",
                 xytext=xy_off,
                 fontsize=7.5,
@@ -875,22 +440,36 @@ def _plot_figures(
             )
 
     offsets = {
-        "slot_lsa": (-36, -16),
+        "slot_lsa_strict": (-14, -18),
+        "slot_lsa_strict_balanced": (22, 22),
+        "slot_lsa_soft": (16, 10),
         "slot_lsa_untuned": (8, 4),
-        "priority_greedy": (-62, 18),
+        "priority_greedy": (-58, 28),
         "edf_basic": (8, 5),
-        "rounds_hungarian": (28, 10),
+        "rounds_hungarian": (24, 10),
         "nearest_greedy": (8, 4),
         "fifo": (-28, -12),
         "random": (-36, 6),
-        "lexi_reference": (24, 34),
+        "pure_distance_optimum": (-40, 26),
     }
-    arrow_methods = {"priority_greedy", "slot_lsa", "lexi_reference", "rounds_hungarian"}
+    arrow_methods = {
+        "slot_lsa_strict",
+        "slot_lsa_strict_balanced",
+        "slot_lsa_soft",
+        "priority_greedy",
+        "pure_distance_optimum",
+        "rounds_hungarian",
+    }
+    markers = {
+        "slot_lsa_strict": ("*", 13, 7),
+        "slot_lsa_strict_balanced": ("^", 8, 6),
+        "slot_lsa_soft": ("o", 7, 5),
+        "pure_distance_optimum": ("s", 7, 5),
+    }
     for m in POLICY_METHODS_FOR_PLOT:
         km_s = baseline_summary[m]["mean_volunteer_km"]
         sp_s = baseline_summary[m]["perishable_spoiled_count"]
-        marker = "*" if m == "slot_lsa" else "D" if m == "lexi_reference" else "o"
-        msize = 12 if m == "slot_lsa" else 6
+        marker, msize, zord = markers.get(m, ("o", 6, 4))
         ax.errorbar(
             km_s["mean"],
             sp_s["mean"],
@@ -902,7 +481,7 @@ def _plot_figures(
             color=PALETTE[m],
             ecolor=PALETTE[m],
             label=POLICY_LABELS[m],
-            zorder=6 if m == "slot_lsa" else 4,
+            zorder=zord,
         )
         dx, dy = offsets.get(m, (5, 4))
         ax.annotate(
@@ -911,7 +490,7 @@ def _plot_figures(
             textcoords="offset points",
             xytext=(dx, dy),
             fontsize=7.5,
-            fontweight="bold" if m == "slot_lsa" else "normal",
+            fontweight="bold" if m == "slot_lsa_strict" else "normal",
             arrowprops={"arrowstyle": "-", "color": "#64748b", "lw": 0.7}
             if m in arrow_methods
             else None,
@@ -919,16 +498,17 @@ def _plot_figures(
 
     ax.set_xlabel("Mean Route Distance per Volunteer (km)")
     ax.set_ylabel("Mean Spoiled Perishable Orders (count)")
-    ax.set_ylim(-5.5, 48)
+    ax.set_ylim(-6.0, 52)
     ax.grid(True, linestyle=":", alpha=0.5)
     fig.tight_layout()
     _save_figure(fig, figures_dir, "fig2_pareto_tradeoff")
 
     # Fig 3: 30-seed Supply sensitivity lines
-    fig, ax = plt.subplots(figsize=(6.4, 3.8))
+    fig, ax = plt.subplots(figsize=(6.8, 3.9))
     slot_mins = sorted({r["slot_minutes"] for r in supply_rows})
     supply_methods = (
-        "slot_lsa",
+        "slot_lsa_strict",
+        "slot_lsa_soft",
         "slot_lsa_untuned",
         "priority_greedy",
         "edf_basic",
@@ -939,34 +519,38 @@ def _plot_figures(
     for m in supply_methods:
         vals = [
             next(
-                r["perishable_served_pct"]["mean"]
+                r["methods"][m]["perishable_served_pct"]["mean"]
                 for r in supply_rows
-                if r["slot_minutes"] == sm and r["method"] == m
+                if r["slot_minutes"] == sm
             )
             for sm in slot_mins
         ]
-        lw = 2.4 if m == "slot_lsa" else 1.5
-        ax.plot(slot_mins, vals, "-o", color=PALETTE[m], linewidth=lw, markersize=4.5, label=POLICY_LABELS[m])
+        lw = 2.5 if m == "slot_lsa_strict" else 1.5
+        ax.plot(
+            slot_mins,
+            vals,
+            "-o",
+            color=PALETTE[m],
+            linewidth=lw,
+            markersize=4.5,
+            label=POLICY_LABELS[m],
+        )
     ax.set_xlabel("Dispatch Slot Duration (minutes)")
     ax.set_ylabel("Perishables Saved (%)")
     ax.set_xticks(slot_mins)
-    ax.set_ylim(0, 105)
+    ax.set_ylim(0, 108)
     ax.grid(True, linestyle=":", alpha=0.5)
-    ax.legend(ncol=2, frameon=True, fontsize=7.8)
+    ax.legend(ncol=2, frameon=True, fontsize=7.6)
     fig.tight_layout()
     _save_figure(fig, figures_dir, "fig3_supply_sensitivity")
 
-    # Fig 4: Per-seed paired differences on TEST_SEEDS (slot_lsa tuned minus priority_greedy)
-    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(6.4, 4.5), sharex=True, gridspec_kw={"hspace": 0.22})
-    seed_x = TEST_SEED_LIST
-    dp = [
-        float(a["perishable_served_pct"]) - float(b["perishable_served_pct"])
-        for a, b in zip(per_method_runs["slot_lsa"], per_method_runs["priority_greedy"], strict=True)
-    ]
-    dkm = [
-        float(a["mean_volunteer_km"]) - float(b["mean_volunteer_km"])
-        for a, b in zip(per_method_runs["slot_lsa"], per_method_runs["priority_greedy"], strict=True)
-    ]
+    # Fig 4: Per-seed paired differences on TEST_SEEDS (slot_lsa_strict minus priority_greedy)
+    fig, (ax1, ax2) = plt.subplots(
+        2, 1, figsize=(6.4, 4.5), sharex=True, gridspec_kw={"hspace": 0.22}
+    )
+    seed_x = [int(d["seed"]) for d in paired_diffs]
+    dp = [d["delta_perishable_pct"] for d in paired_diffs]
+    dkm = [d["delta_mean_km"] for d in paired_diffs]
 
     ax1.axhline(0.0, color="#0f172a", linestyle="--", linewidth=1)
     ax1.bar(seed_x, dp, color=PALETTE["priority_greedy"], alpha=0.85)
@@ -974,15 +558,22 @@ def _plot_figures(
     ax1.grid(axis="y", linestyle=":", alpha=0.5)
 
     ax2.axhline(0.0, color="#0f172a", linestyle="--", linewidth=1)
-    ax2.bar(seed_x, dkm, color=PALETTE["slot_lsa"], alpha=0.85)
+    ax2.bar(seed_x, dkm, color=PALETTE["slot_lsa_strict"], alpha=0.85)
     ax2.set_ylabel("Delta Vol Dist (km)")
-    ax2.set_xlabel("Simulated Test Seed (slot_lsa tuned minus priority_greedy)")
+    ax2.set_xlabel("Simulated Test Seed (slot_lsa_strict minus priority_greedy)")
     ax2.grid(axis="y", linestyle=":", alpha=0.5)
-    fig.savefig(figures_dir / "fig4_paired_differences.png", dpi=300, bbox_inches="tight", facecolor="white")
-    fig.savefig(figures_dir / "fig4_paired_differences.svg", bbox_inches="tight", facecolor="white")
+    fig.savefig(
+        figures_dir / "fig4_paired_differences.png",
+        dpi=300,
+        bbox_inches="tight",
+        facecolor="white",
+    )
+    fig.savefig(
+        figures_dir / "fig4_paired_differences.svg", bbox_inches="tight", facecolor="white"
+    )
     plt.close(fig)
 
-    # Fig 5: Dispatch timeline example (seed=42, tuned slot_lsa)
+    # Fig 5: Dispatch timeline example (seed=42, strict default slot_lsa)
     cfg = ScenarioConfig(mode="simulated", seed=42)
     slots = build_slot_grid(cfg.day_start, cfg.day_end, cfg.slot_minutes)
     sorted_vols = scen_vols.assign(
@@ -1011,7 +602,11 @@ def _plot_figures(
     ax.set_xlabel("Dispatch Slot Start Time (HH:MM)")
     ax.set_ylabel("Volunteers (sorted by shift start)")
     ax.set_xticks(range(0, len(slots), 2))
-    ax.set_xticklabels([slots[i][0].strftime("%H:%M") for i in range(0, len(slots), 2)], rotation=30, ha="right")
+    ax.set_xticklabels(
+        [slots[i][0].strftime("%H:%M") for i in range(0, len(slots), 2)],
+        rotation=30,
+        ha="right",
+    )
     ax.set_yticks([0, 16, 33, 49])
     ax.set_yticklabels(["V1 (08:00)", "V17", "V34", "V50 (14:00)"])
     legend_handles = [
@@ -1024,13 +619,20 @@ def _plot_figures(
     fig.tight_layout()
     _save_figure(fig, figures_dir, "fig5_dispatch_timeline")
 
-    # Fig 6: Scalability (synthetic replicated orders)
+    # Fig 6: Scalability (synthetic replicated orders, strict mode)
     fig, ax = plt.subplots(figsize=(5.8, 3.5))
     ns = [r["n_orders"] for r in scalability_rows]
     ms = [r["solve_time_ms"] for r in scalability_rows]
-    ax.plot(ns, ms, "-o", color=PALETTE["slot_lsa"], linewidth=2, markersize=6)
+    ax.plot(ns, ms, "-o", color=PALETTE["slot_lsa_strict"], linewidth=2, markersize=6)
     for n_val, t_val in zip(ns, ms, strict=True):
-        ax.annotate(f"{t_val:.0f} ms", (n_val, t_val), textcoords="offset points", xytext=(0, 7), ha="center", fontsize=8)
+        ax.annotate(
+            f"{t_val:.0f} ms",
+            (n_val, t_val),
+            textcoords="offset points",
+            xytext=(0, 7),
+            ha="center",
+            fontsize=8,
+        )
     ax.set_xlabel("Synthetic Order Count N (V = N / 10 volunteers)")
     ax.set_ylabel("Exact Slot Solver Runtime (ms)")
     ax.set_xscale("log")
@@ -1044,22 +646,77 @@ def _plot_figures(
     _save_figure(fig, figures_dir, "fig6_scalability")
 
     # Fig 7: Perishables Saved as % of Feasibility Upper Bound
-    fig, ax = plt.subplots(figsize=(6.4, 3.6))
+    fig, ax = plt.subplots(figsize=(7.0, 3.7))
     bx = np.arange(len(POLICY_METHODS_FOR_PLOT))
-    ub_means = [baseline_summary[m]["perishable_pct_of_bound"]["mean"] for m in POLICY_METHODS_FOR_PLOT]
-    ub_cis = [baseline_summary[m]["perishable_pct_of_bound"]["ci_half_width"] for m in POLICY_METHODS_FOR_PLOT]
-    ax.axhline(100.0, color="#0f172a", linestyle="--", linewidth=1.2, label="perishable_upper_bound (100%)")
+    ub_means = [
+        baseline_summary[m]["perishable_pct_of_bound"]["mean"] for m in POLICY_METHODS_FOR_PLOT
+    ]
+    ub_cis = [
+        baseline_summary[m]["perishable_pct_of_bound"]["ci_half_width"]
+        for m in POLICY_METHODS_FOR_PLOT
+    ]
+    ax.axhline(
+        100.0,
+        color="#0f172a",
+        linestyle="--",
+        linewidth=1.2,
+        label="perishable_upper_bound (100%)",
+    )
     ax.bar(bx, ub_means, yerr=ub_cis, capsize=3, color=colors, edgecolor="#1e293b", linewidth=0.6)
     ax.set_ylabel("Perishables Saved (% of Feasibility Upper Bound)")
     ax.set_xticks(bx)
-    ax.set_xticklabels(labels, rotation=32, ha="right")
+    ax.set_xticklabels(labels, rotation=36, ha="right")
     ax.set_ylim(0, 118)
     ax.grid(axis="y", linestyle=":", alpha=0.5)
     ax.legend(loc="upper center", frameon=True, fontsize=8)
     fig.tight_layout()
     _save_figure(fig, figures_dir, "fig7_pct_upper_bound")
 
-    # Copy UI screenshots
+    # Fig 10 (Part E): Secondary criteria price (km) vs benefit in strict mode (2 small panels)
+    fig, (ax_f, ax_c) = plt.subplots(1, 2, figsize=(7.6, 3.4))
+
+    f_rows = secondary_report["freshness"]
+    fx = [r["delta_mean_km"]["mean"] for r in f_rows]
+    fx_ci = [r["delta_mean_km"]["ci_half_width"] for r in f_rows]
+    fy = [r["mean_freshness_at_pickup"]["mean"] for r in f_rows]
+    fy_ci = [r["mean_freshness_at_pickup"]["ci_half_width"] for r in f_rows]
+    ax_f.errorbar(fx, fy, xerr=fx_ci, yerr=fy_ci, fmt="-o", color="#009E73", capsize=3, lw=2)
+    for r, xv, yv in zip(f_rows, fx, fy, strict=True):
+        ax_f.annotate(
+            f"w={r['weight']:.1f}",
+            (xv, yv),
+            textcoords="offset points",
+            xytext=(4, -10 if r["weight"] == 0.4 else 5),
+            fontsize=7.5,
+        )
+    ax_f.set_title("Freshness Weight (0.0 -> 0.4)")
+    ax_f.set_xlabel("Price: +Delta Mean Volunteer km")
+    ax_f.set_ylabel("Benefit: Mean Freshness at Pickup")
+    ax_f.grid(True, linestyle=":", alpha=0.5)
+
+    c_rows = secondary_report["capacity"]
+    cx = [r["delta_mean_km"]["mean"] for r in c_rows]
+    cx_ci = [r["delta_mean_km"]["ci_half_width"] for r in c_rows]
+    cy = [r["mean_capacity_utilisation"]["mean"] for r in c_rows]
+    cy_ci = [r["mean_capacity_utilisation"]["ci_half_width"] for r in c_rows]
+    ax_c.errorbar(cx, cy, xerr=cx_ci, yerr=cy_ci, fmt="-s", color="#CC79A7", capsize=3, lw=2)
+    for r, xv, yv in zip(c_rows, cx, cy, strict=True):
+        ax_c.annotate(
+            f"w={r['weight']:.1f}",
+            (xv, yv),
+            textcoords="offset points",
+            xytext=(4, -10 if r["weight"] == 0.4 else 5),
+            fontsize=7.5,
+        )
+    ax_c.set_title("Capacity Weight (0.0 -> 0.4)")
+    ax_c.set_xlabel("Price: +Delta Mean Volunteer km")
+    ax_c.set_ylabel("Benefit: Mean Capacity Utilisation")
+    ax_c.grid(True, linestyle=":", alpha=0.5)
+
+    fig.tight_layout()
+    _save_figure(fig, figures_dir, "fig10_secondary_sensitivity")
+
+    # Copy updated UI screenshots
     map_src = SCREENSHOTS_DIR / "map_panel.png"
     exp_src = SCREENSHOTS_DIR / "explain_panel.png"
     if map_src.exists():
@@ -1072,7 +729,7 @@ def generate_all_results(
     out_dir: Path = DEFAULT_RESULTS_DIR,
     allow_dirty: bool = False,
 ) -> dict[str, Any]:
-    """Run all principled tuning and test-seed experiments and export paper artifacts."""
+    """Run all Task 8 strict/balanced evaluations from single-source functions and export artifacts."""
     git_commit, git_describe = _git_provenance(allow_dirty=allow_dirty)
 
     t_total_start = time.perf_counter()
@@ -1087,26 +744,28 @@ def generate_all_results(
     clean_ms = round((time.perf_counter() - t_clean) * 1000.0, 2)
     base_orders, base_vols = load_clean_data()
 
-    # 2. Urgency tuning strictly on TUNING_SEEDS (100..129)
+    # 2. Retained Step 7 soft-mode tuning table strictly on TUNING_SEEDS (100..129)
     t_tune = time.perf_counter()
     tuning_report = run_urgency_tuning(base_orders, base_vols, seeds=TUNING_SEED_LIST)
     tune_ms = round((time.perf_counter() - t_tune) * 1000.0, 2)
-    assert abs(float(tuning_report["chosen_urgency_weight"]) - DEFAULT_WEIGHTS["urgency"]) < 1e-6, (
-        f"Configured DEFAULT_WEIGHTS urgency {DEFAULT_WEIGHTS['urgency']} differs from tuned {tuning_report['chosen_urgency_weight']}"
-    )
+    assert abs(float(tuning_report["chosen_urgency_weight"]) - SOFT_TUNED_WEIGHTS["urgency"]) < 1e-6
 
-    # 3. Default test scenario (seed=42, tuned DEFAULT_WEIGHTS) for runtime + timeline example
+    # 3. Default test scenario (seed=42, strict zero-tuning DEFAULT_WEIGHTS)
     default_cfg = ScenarioConfig(mode="simulated", seed=TEST_SEED_LIST[0])
     scen_orders, scen_vols = build_scenario(base_orders, base_vols, default_cfg)
     t_solve = time.perf_counter()
     default_res = solve_slot_assignment(
-        scen_vols, scen_orders, weights=DEFAULT_WEIGHTS, scenario_cfg=default_cfg
+        scen_vols,
+        scen_orders,
+        weights=STRICT_DEFAULT_WEIGHTS,
+        scenario_cfg=default_cfg,
+        priority_mode="strict",
     )
     default_solve_ms = round((time.perf_counter() - t_solve) * 1000.0, 2)
     default_kpis = compute_evaluation_kpis(default_res, scen_orders, scen_vols, cfg=default_cfg)
 
     slot_mat = compute_slot_score_matrix(
-        scen_vols, scen_orders, cfg=default_cfg, weights=DEFAULT_WEIGHTS
+        scen_vols, scen_orders, cfg=default_cfg, weights=STRICT_DEFAULT_WEIGHTS
     )
     t_exp = time.perf_counter()
     _ = build_order_explanation(
@@ -1120,16 +779,22 @@ def generate_all_results(
     )
     explain_ms = round((time.perf_counter() - t_exp) * 1000.0, 2)
 
-    # 4. Held-out TEST_SEEDS (42..71) evaluations with fixed weights
+    # 4. Canonical TEST_SEEDS (42..71) experiments from app.engine.evaluation
     t_eval = time.perf_counter()
-    baseline_summary, per_method_runs, upper_bounds = _run_test_baselines(base_orders, base_vols)
-    win_rows, wilcoxon_rows = _run_win_counts_and_appendix(per_method_runs)
-    pareto_curve = _run_test_urgency_curve(base_orders, base_vols)
-    supply_rows = _run_supply_sensitivity_30seeds(base_orders, base_vols)
-    shelf_rows = _run_shelf_life_30seeds(base_orders, base_vols)
-    ablation_rows = _run_ablation_30seeds(base_orders, base_vols)
-    idle_rows = _run_idle_slots_analysis(base_orders, base_vols)
-    hourly_rows = _run_hourly_perishables_30seeds(base_orders, base_vols)
+    baseline_report = run_baseline_experiment(base_orders, base_vols, seeds=TEST_SEED_LIST)
+    sweep_report = run_urgency_sweep_experiment(base_orders, base_vols, seeds=TEST_SEED_LIST)
+    supply_report = run_supply_sensitivity_experiment(
+        base_orders, base_vols, seeds=TEST_SEED_LIST
+    )
+    shelf_report = run_shelf_life_sensitivity_experiment(
+        base_orders, base_vols, seeds=TEST_SEED_LIST
+    )
+    ablation_report = run_ablation_experiment(base_orders, base_vols, seeds=TEST_SEED_LIST)
+    secondary_report = run_secondary_criteria_sensitivity_experiment(
+        base_orders, base_vols, seeds=TEST_SEED_LIST
+    )
+    idle_rows = run_idle_slots_analysis(base_orders, base_vols, seeds=TEST_SEED_LIST)
+    paired_diffs, hourly_rows = _run_paired_seed_diffs_and_hourly(base_orders, base_vols)
     eval_ms = round((time.perf_counter() - t_eval) * 1000.0, 2)
 
     scalability_rows = _run_scalability_experiment(base_orders, base_vols)
@@ -1143,7 +808,17 @@ def generate_all_results(
     _ = export_tableau_csvs(tableau_dir)
     export_ms = round((time.perf_counter() - t_export) * 1000.0, 2)
 
-    # 5. Populate deterministic numbers.json (NO Cohen's d, includes git_describe)
+    baseline_summary = baseline_report["methods"]
+    comparisons = baseline_report["comparisons"]
+    win_rows = comparisons["win_counts"]
+    wilcoxon_rows = comparisons["wilcoxon"]
+    price_of_priority = comparisons["price_of_priority"]
+    heuristic_gap = comparisons["heuristic_gap"]
+    supply_rows = supply_report["results"]
+    shelf_rows = shelf_report["results"]
+    ablation_rows = ablation_report["variants"]
+
+    # 5. Deterministic numbers.json (NO wall-clock timings, includes git_describe)
     numbers: dict[str, dict[str, Any]] = {}
     sid = default_cfg.scenario_id
 
@@ -1154,9 +829,12 @@ def generate_all_results(
     _add_number(numbers, "dataset.volunteers.total", int(len(base_vols)), "dataset_description", [], "raw_clean", git_commit, git_describe)
     _add_number(numbers, "dataset.volunteers.available_slots_30m", int(default_kpis.available_slots), "dataset_description", [], sid, git_commit, git_describe)
 
-    # Tuning numbers (TUNING_SEEDS = 100..129)
-    _add_number(numbers, "tuning.chosen_urgency_weight", tuning_report["chosen_urgency_weight"], "urgency_tuning", TUNING_SEED_LIST, "tuning_seed_30", git_commit, git_describe)
     for k, wval in DEFAULT_WEIGHTS.items():
+        _add_number(numbers, f"strict_default.weights.{k}", round(float(wval), 4), "strict_default_config", [], sid, git_commit, git_describe)
+
+    # Retained soft-mode tuning numbers (TUNING_SEEDS = 100..129)
+    _add_number(numbers, "tuning.chosen_urgency_weight", tuning_report["chosen_urgency_weight"], "urgency_tuning", TUNING_SEED_LIST, "tuning_seed_30", git_commit, git_describe)
+    for k, wval in SOFT_TUNED_WEIGHTS.items():
         _add_number(numbers, f"tuning.chosen_weights.{k}", round(float(wval), 4), "urgency_tuning", TUNING_SEED_LIST, "tuning_seed_30", git_commit, git_describe)
     for cand in tuning_report["candidates"]:
         utag = f"u{int(round(cand['urgency_weight'] * 100)):02d}"
@@ -1166,50 +844,71 @@ def generate_all_results(
     # 30-test-seed baseline numbers
     for m in TABLE_METHODS:
         for kpi_key, st in baseline_summary[m].items():
+            if kpi_key == "solve_time_ms":
+                continue
             _add_number(numbers, f"baseline.{m}.{kpi_key}.mean", st["mean"], "test_baseline_comparison", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
             _add_number(numbers, f"baseline.{m}.{kpi_key}.ci_half_width", st["ci_half_width"], "test_baseline_comparison", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
 
-    # Win counts & paired differences
+    # Win counts, price of priority, and heuristic gap
     for wrow in win_rows:
-        opp = wrow["Opponent"]
+        opp = wrow["opponent"]
         kkey = wrow["kpi_key"]
-        _add_number(numbers, f"win_count.slot_lsa_vs_{opp}.{kkey}.wins", wrow["wins"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
-        _add_number(numbers, f"win_count.slot_lsa_vs_{opp}.{kkey}.ties", wrow["ties"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
-        _add_number(numbers, f"win_count.slot_lsa_vs_{opp}.{kkey}.losses", wrow["losses"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
-        _add_number(numbers, f"win_count.slot_lsa_vs_{opp}.{kkey}.mean_diff", wrow["mean_diff"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
-        _add_number(numbers, f"win_count.slot_lsa_vs_{opp}.{kkey}.ci_half_width", wrow["ci_half_width"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+        _add_number(numbers, f"win_count.slot_lsa_strict_vs_{opp}.{kkey}.wins", wrow["wins"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+        _add_number(numbers, f"win_count.slot_lsa_strict_vs_{opp}.{kkey}.ties", wrow["ties"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+        _add_number(numbers, f"win_count.slot_lsa_strict_vs_{opp}.{kkey}.losses", wrow["losses"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+        _add_number(numbers, f"win_count.slot_lsa_strict_vs_{opp}.{kkey}.mean_diff", wrow["mean_diff"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+        _add_number(numbers, f"win_count.slot_lsa_strict_vs_{opp}.{kkey}.ci_half_width", wrow["ci_half_width"], "win_counts", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
 
-    # Appendix Wilcoxon numbers (explicitly excluding Cohen's d)
+    _add_number(numbers, "price_of_priority.mean_volunteer_km.mean", price_of_priority["mean_volunteer_km"]["mean"], "price_of_priority", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+    _add_number(numbers, "price_of_priority.mean_volunteer_km.ci_half_width", price_of_priority["mean_volunteer_km"]["ci_half_width"], "price_of_priority", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+    _add_number(numbers, "price_of_priority.pct_above_floor.mean", price_of_priority["pct_above_floor"]["mean"], "price_of_priority", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+    _add_number(numbers, "price_of_priority.total_km.mean", price_of_priority["total_km"]["mean"], "price_of_priority", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+
+    _add_number(numbers, "heuristic_gap.mean_volunteer_km.mean", heuristic_gap["mean_volunteer_km"]["mean"], "heuristic_gap", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+    _add_number(numbers, "heuristic_gap.mean_volunteer_km.ci_half_width", heuristic_gap["mean_volunteer_km"]["ci_half_width"], "heuristic_gap", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+    _add_number(numbers, "heuristic_gap.pct_reduction_vs_priority_greedy.mean", heuristic_gap["pct_reduction_vs_priority_greedy"]["mean"], "heuristic_gap", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+    _add_number(numbers, "heuristic_gap.total_km.mean", heuristic_gap["total_km"]["mean"], "heuristic_gap", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+
     for ax in wilcoxon_rows:
-        tag = ax["comparison"].replace("slot_lsa - ", "")
+        tag = ax["comparison"].replace("slot_lsa_strict - ", "")
         kkey = ax["kpi"]
         _add_number(numbers, f"appendix_wilcoxon.{tag}.{kkey}.p_value", ax["p_value"], "appendix_wilcoxon", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
         _add_number(numbers, f"appendix_wilcoxon.{tag}.{kkey}.rank_biserial_r", ax["rank_biserial_r"], "appendix_wilcoxon", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
 
-    # Supply, shelf-life, ablation, idle slots, hourly, scalability
+    # Supply, shelf-life, ablation, secondary sensitivity, idle, scalability
     for sr in supply_rows:
-        if sr["method"] in ("slot_lsa", "slot_lsa_untuned", "priority_greedy", "edf_basic", "perishable_upper_bound"):
-            sm = sr["slot_minutes"]
-            meth = sr["method"]
-            _add_number(numbers, f"supply.{sm}m.{meth}.perishable_pct_of_bound", sr["perishable_pct_of_bound"]["mean"], "supply_sensitivity", TEST_SEED_LIST, f"slot_{sm}m", git_commit, git_describe)
-            _add_number(numbers, f"supply.{sm}m.{meth}.perishable_spoiled_mean", sr["perishable_spoiled_count"]["mean"], "supply_sensitivity", TEST_SEED_LIST, f"slot_{sm}m", git_commit, git_describe)
-            if sr["mean_volunteer_km"] is not None:
-                _add_number(numbers, f"supply.{sm}m.{meth}.mean_volunteer_km", sr["mean_volunteer_km"]["mean"], "supply_sensitivity", TEST_SEED_LIST, f"slot_{sm}m", git_commit, git_describe)
+        sm = sr["slot_minutes"]
+        for meth, mstats in sr["methods"].items():
+            _add_number(numbers, f"supply.{sm}m.{meth}.perishable_pct_of_bound", mstats["perishable_pct_of_bound"]["mean"], "supply_sensitivity", TEST_SEED_LIST, f"slot_{sm}m", git_commit, git_describe)
+            _add_number(numbers, f"supply.{sm}m.{meth}.perishable_spoiled_mean", mstats["perishable_spoiled_count"]["mean"], "supply_sensitivity", TEST_SEED_LIST, f"slot_{sm}m", git_commit, git_describe)
+            if "mean_volunteer_km" in mstats:
+                _add_number(numbers, f"supply.{sm}m.{meth}.mean_volunteer_km", mstats["mean_volunteer_km"]["mean"], "supply_sensitivity", TEST_SEED_LIST, f"slot_{sm}m", git_commit, git_describe)
 
     for sh in shelf_rows:
         mtag = str(sh["multiplier"]).replace(".", "_")
-        meth = sh["method"]
-        _add_number(numbers, f"shelf_life.x{mtag}.{meth}.perishable_pct_of_bound.mean", sh["perishable_pct_of_bound"]["mean"], "shelf_life_sensitivity", TEST_SEED_LIST, f"shelf_x{mtag}", git_commit, git_describe)
-        _add_number(numbers, f"shelf_life.x{mtag}.{meth}.perishable_spoiled_count.mean", sh["perishable_spoiled_count"]["mean"], "shelf_life_sensitivity", TEST_SEED_LIST, f"shelf_x{mtag}", git_commit, git_describe)
+        for meth, mstats in sh["methods"].items():
+            _add_number(numbers, f"shelf_life.x{mtag}.{meth}.perishable_pct_of_bound.mean", mstats["perishable_pct_of_bound"]["mean"], "shelf_life_sensitivity", TEST_SEED_LIST, f"shelf_x{mtag}", git_commit, git_describe)
+            _add_number(numbers, f"shelf_life.x{mtag}.{meth}.perishable_spoiled_count.mean", mstats["perishable_spoiled_count"]["mean"], "shelf_life_sensitivity", TEST_SEED_LIST, f"shelf_x{mtag}", git_commit, git_describe)
+            if "mean_volunteer_km" in mstats:
+                _add_number(numbers, f"shelf_life.x{mtag}.{meth}.mean_volunteer_km.mean", mstats["mean_volunteer_km"]["mean"], "shelf_life_sensitivity", TEST_SEED_LIST, f"shelf_x{mtag}", git_commit, git_describe)
 
     for ab in ablation_rows:
         vn = ab["variant"]
-        _add_number(numbers, f"ablation.{vn}.perishable_spoiled_count.mean", ab["perishable_spoiled_count"]["mean"], "weight_ablation", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
-        _add_number(numbers, f"ablation.{vn}.mean_volunteer_km.mean", ab["mean_volunteer_km"]["mean"], "weight_ablation", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+        _add_number(numbers, f"ablation.{vn}.perishable_spoiled_count.mean", ab["kpis"]["perishable_spoiled_count"]["mean"], "weight_ablation", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+        _add_number(numbers, f"ablation.{vn}.mean_volunteer_km.mean", ab["kpis"]["mean_volunteer_km"]["mean"], "weight_ablation", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+
+    for crit in ("freshness", "capacity"):
+        for r in secondary_report[crit]:
+            wtag = f"w{int(round(r['weight'] * 10)):02d}"
+            _add_number(numbers, f"secondary.{crit}.{wtag}.mean_volunteer_km", r["mean_volunteer_km"]["mean"], "secondary_sensitivity", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+            _add_number(numbers, f"secondary.{crit}.{wtag}.delta_mean_km", r["delta_mean_km"]["mean"], "secondary_sensitivity", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+            _add_number(numbers, f"secondary.{crit}.{wtag}.perishable_spoiled_count", r["perishable_spoiled_count"]["mean"], "secondary_sensitivity", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+            _add_number(numbers, f"secondary.{crit}.{wtag}.mean_freshness_at_pickup", r["mean_freshness_at_pickup"]["mean"], "secondary_sensitivity", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+            _add_number(numbers, f"secondary.{crit}.{wtag}.mean_capacity_utilisation", r["mean_capacity_utilisation"]["mean"], "secondary_sensitivity", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
 
     for ir in idle_rows:
-        stag = ir["slot_window"].replace(":", "").replace("-", "_")
-        _add_number(numbers, f"idle_slots.s{stag}.avail", ir["volunteers_available"], "idle_slots", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
+        stag = ir["slot_label"].replace(":", "").replace("-", "_")
+        _add_number(numbers, f"idle_slots.s{stag}.avail", ir["available_volunteers"], "idle_slots", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
         _add_number(numbers, f"idle_slots.s{stag}.idle_mean", ir["idle_slots_mean"], "idle_slots", TEST_SEED_LIST, "test_seed_30", git_commit, git_describe)
 
     for scrow in scalability_rows:
@@ -1236,17 +935,19 @@ def generate_all_results(
     scen_df = pd.DataFrame(
         [
             {"Parameter": "mode", "Value": default_cfg.mode, "Provenance": "Simulated"},
-            {"Parameter": "tuning_seeds", "Value": "100..129 (30 disjoint seeds)", "Provenance": "Simulated"},
             {"Parameter": "test_seeds", "Value": "42..71 (30 held-out seeds)", "Provenance": "Simulated"},
+            {"Parameter": "tuning_seeds", "Value": "100..129 (retained soft-mode only)", "Provenance": "Simulated"},
             {"Parameter": "day_window", "Value": "09:00-17:00 (30m slots)", "Provenance": "Real / Config"},
             {"Parameter": "ready_window", "Value": "09:00-15:00 (15m step)", "Provenance": "Simulated"},
             {"Parameter": "shelf_life_choices_min", "Value": "90, 120, 180, 240 (probs 0.25, 0.35, 0.25, 0.15)", "Provenance": "Simulated"},
             {"Parameter": "use_end_location", "Value": str(default_cfg.use_end_location), "Provenance": "Config"},
-            {"Parameter": "untuned_weights", "Value": "D=0.35, F=0.25, C=0.20, U=0.20", "Provenance": "Config (slot_lsa_untuned)"},
-            {"Parameter": "tuned_default_weights", "Value": f"D={DEFAULT_WEIGHTS['distance']:.4f}, F={DEFAULT_WEIGHTS['freshness']:.4f}, C={DEFAULT_WEIGHTS['capacity']:.4f}, U={DEFAULT_WEIGHTS['urgency']:.2f}", "Provenance": "Tuned on TUNING_SEEDS"},
+            {"Parameter": "strict_default_weights", "Value": "D=1.0, F=0.0, C=0.0, U=0.0 (penalty=N+1)", "Provenance": "Declared (zero tuning)"},
+            {"Parameter": "strict_balanced_weights", "Value": "D=0.4375, F=0.3125, C=0.25, U=0.0 (penalty=N+1)", "Provenance": "Declared (zero tuning)"},
+            {"Parameter": "soft_tuned_weights", "Value": f"D={SOFT_TUNED_WEIGHTS['distance']:.4f}, F={SOFT_TUNED_WEIGHTS['freshness']:.4f}, C={SOFT_TUNED_WEIGHTS['capacity']:.4f}, U={SOFT_TUNED_WEIGHTS['urgency']:.2f} (penalty=0)", "Provenance": "Retained Step 7 tuning"},
+            {"Parameter": "untuned_weights", "Value": "D=0.35, F=0.25, C=0.20, U=0.20 (penalty=0)", "Provenance": "Config (slot_lsa_untuned)"},
         ]
     )
-    _write_table_bundle(scen_df, tables_dir, "scenario_parameters", "Scenario Configuration and Disjoint Seed Split")
+    _write_table_bundle(scen_df, tables_dir, "scenario_parameters", "Scenario Configuration, Modes, and Seed Split")
 
     tuning_df = pd.DataFrame(
         [
@@ -1262,7 +963,7 @@ def generate_all_results(
             for c in tuning_report["candidates"]
         ]
     )
-    _write_table_bundle(tuning_df, tables_dir, "tuning", "Urgency Weight Tuning on TUNING_SEEDS (100..129)")
+    _write_table_bundle(tuning_df, tables_dir, "tuning", "Retained Balanced-Mode Urgency Tuning on TUNING_SEEDS (100..129)")
 
     def _fmt_ci(stat_map: dict[str, dict[str, float]], key: str, dec: int) -> str:
         if key not in stat_map:
@@ -1270,7 +971,6 @@ def generate_all_results(
         st = stat_map[key]
         return f"{st['mean']:.{dec}f} +/- {st['ci_half_width']:.{dec}f}"
 
-    # Main comparison table explicitly drops served_pct, slot_utilisation, load_gini!
     baseline_df = pd.DataFrame(
         [
             {
@@ -1279,6 +979,7 @@ def generate_all_results(
                 "Pct of Bound %": _fmt_ci(baseline_summary[m], "perishable_pct_of_bound", 2),
                 "Spoiled": _fmt_ci(baseline_summary[m], "perishable_spoiled_count", 2),
                 "Freshness": _fmt_ci(baseline_summary[m], "mean_freshness_at_pickup", 3),
+                "Cap Util": _fmt_ci(baseline_summary[m], "mean_capacity_utilisation", 3),
                 "Wait P (m)": _fmt_ci(baseline_summary[m], "mean_wait_min_perishable", 1),
                 "Wait NP (m)": _fmt_ci(baseline_summary[m], "mean_wait_min_non_perishable", 1),
                 "Vol km": _fmt_ci(baseline_summary[m], "mean_volunteer_km", 2),
@@ -1291,12 +992,12 @@ def generate_all_results(
     win_df = pd.DataFrame(
         [
             {
-                "Comparison": f"slot_lsa vs {r['Opponent']}",
-                "Metric": r["Metric"],
-                "Wins": r["Wins (of 30)"],
+                "Comparison": f"slot_lsa_strict vs {r['opponent']}",
+                "Metric": r["metric"],
+                "Wins": f"{r['wins']} of {r['num_seeds']}",
                 "Ties": r["ties"],
                 "Losses": r["losses"],
-                "Paired Diff +/- 95% CI": r["Mean Diff +/- 95% CI"],
+                "Paired Diff +/- 95% CI": f"{r['mean_diff']:+.3f} +/- {r['ci_half_width']:.3f}",
             }
             for r in win_rows
         ]
@@ -1311,69 +1012,106 @@ def generate_all_results(
             {
                 "Slot (m)": r["slot_minutes"],
                 "Avail Slots": r["available_slots"],
-                "Method": r["method"],
-                "Served %": "N/A" if r["served_pct"] is None else f"{r['served_pct']['mean']:.2f}",
-                "Perish Saved %": f"{r['perishable_served_pct']['mean']:.2f} +/- {r['perishable_served_pct']['ci_half_width']:.2f}",
-                "Pct of Bound %": f"{r['perishable_pct_of_bound']['mean']:.2f}",
-                "Spoiled": f"{r['perishable_spoiled_count']['mean']:.2f} +/- {r['perishable_spoiled_count']['ci_half_width']:.2f}",
-                "Vol km": "N/A" if r["mean_volunteer_km"] is None else f"{r['mean_volunteer_km']['mean']:.2f} +/- {r['mean_volunteer_km']['ci_half_width']:.2f}",
+                "Method": m,
+                "Served %": _fmt_ci(r["methods"][m], "served_pct", 2),
+                "Perish Saved %": _fmt_ci(r["methods"][m], "perishable_served_pct", 2),
+                "Pct of Bound %": f"{r['methods'][m]['perishable_pct_of_bound']['mean']:.2f}",
+                "Spoiled": _fmt_ci(r["methods"][m], "perishable_spoiled_count", 2),
+                "Vol km": _fmt_ci(r["methods"][m], "mean_volunteer_km", 2),
             }
             for r in supply_rows
+            for m in TABLE_METHODS
         ]
     )
-    _write_table_bundle(supply_df, tables_dir, "supply_sensitivity", "Supply Sensitivity Across Slot Duration on 30 TEST_SEEDS (Fixed Tuned Weights)")
+    _write_table_bundle(supply_df, tables_dir, "supply_sensitivity", "Supply Sensitivity Across Slot Duration on 30 TEST_SEEDS (Fixed Mode & Weights)")
 
     shelf_df = pd.DataFrame(
         [
             {
                 "Multiplier": f"x{r['multiplier']}",
-                "Shelf Lives (m)": r["shelf_life_choices_min"],
-                "Method": r["method"],
-                "Perish Saved %": f"{r['perishable_served_pct']['mean']:.2f} +/- {r['perishable_served_pct']['ci_half_width']:.2f}",
-                "Pct of Bound %": f"{r['perishable_pct_of_bound']['mean']:.2f}",
-                "Spoiled": f"{r['perishable_spoiled_count']['mean']:.2f} +/- {r['perishable_spoiled_count']['ci_half_width']:.2f}",
-                "Vol km": "N/A" if r["mean_volunteer_km"] is None else f"{r['mean_volunteer_km']['mean']:.2f} +/- {r['mean_volunteer_km']['ci_half_width']:.2f}",
-                "Freshness": "N/A" if r["mean_freshness_at_pickup"] is None else f"{r['mean_freshness_at_pickup']['mean']:.3f}",
+                "Shelf Lives (m)": str(r["shelf_life_choices_min"]),
+                "Method": m,
+                "Perish Saved %": _fmt_ci(r["methods"][m], "perishable_served_pct", 2),
+                "Pct of Bound %": f"{r['methods'][m]['perishable_pct_of_bound']['mean']:.2f}",
+                "Spoiled": _fmt_ci(r["methods"][m], "perishable_spoiled_count", 2),
+                "Vol km": _fmt_ci(r["methods"][m], "mean_volunteer_km", 2),
+                "Freshness": _fmt_ci(r["methods"][m], "mean_freshness_at_pickup", 3),
             }
             for r in shelf_rows
+            for m in TABLE_METHODS
         ]
     )
-    _write_table_bundle(shelf_df, tables_dir, "shelf_life_sensitivity", "Shelf-Life Sensitivity Across 30 TEST_SEEDS (Fixed Tuned Weights)")
+    _write_table_bundle(shelf_df, tables_dir, "shelf_life_sensitivity", "Shelf-Life Sensitivity Across 30 TEST_SEEDS (Fixed Mode & Weights)")
 
     ablation_df = pd.DataFrame(
         [
             {
                 "Variant": a["variant"],
                 "Weights (D/F/C/U)": f"{a['weights']['distance']:.4f}/{a['weights']['freshness']:.4f}/{a['weights']['capacity']:.4f}/{a['weights']['urgency']:.4f}",
-                "Perish Saved %": f"{a['perishable_served_pct']['mean']:.2f} +/- {a['perishable_served_pct']['ci_half_width']:.2f}",
-                "Spoiled": f"{a['perishable_spoiled_count']['mean']:.2f} +/- {a['perishable_spoiled_count']['ci_half_width']:.2f}",
-                "Vol km": f"{a['mean_volunteer_km']['mean']:.2f} +/- {a['mean_volunteer_km']['ci_half_width']:.2f}",
-                "Delta Spoiled": f"{a['delta_spoiled']['mean']:+.2f} +/- {a['delta_spoiled']['ci_half_width']:.2f}",
-                "Delta Vol km": f"{a['delta_km']['mean']:+.2f} +/- {a['delta_km']['ci_half_width']:.2f}",
+                "Perish Saved %": _fmt_ci(a["kpis"], "perishable_served_pct", 2),
+                "Spoiled": _fmt_ci(a["kpis"], "perishable_spoiled_count", 2),
+                "Vol km": _fmt_ci(a["kpis"], "mean_volunteer_km", 2),
+                "Delta Spoiled": f"{a['delta_vs_default']['perishable_spoiled_count']['mean']:+.2f} +/- {a['delta_vs_default']['perishable_spoiled_count']['ci_half_width']:.2f}",
+                "Delta Vol km": f"{a['delta_vs_default']['mean_volunteer_km']['mean']:+.2f} +/- {a['delta_vs_default']['mean_volunteer_km']['ci_half_width']:.2f}",
             }
             for a in ablation_rows
         ]
     )
-    _write_table_bundle(ablation_df, tables_dir, "weight_ablation", "Weight Ablation Across 30 TEST_SEEDS (Fixed Tuned Weights Base)")
+    _write_table_bundle(ablation_df, tables_dir, "weight_ablation", "Balanced-Mode Weight Ablation Across 30 TEST_SEEDS")
 
-    idle_df = pd.DataFrame(idle_rows)
+    secondary_df = pd.DataFrame(
+        [
+            {
+                "Criterion": crit,
+                "Criterion Weight": f"{r['weight']:.1f}",
+                "Distance Weight": f"{r['distance_weight']:.1f}",
+                "Vol km": _fmt_ci(r, "mean_volunteer_km", 2),
+                "Total km": _fmt_ci(r, "total_km", 1),
+                "Spoiled": _fmt_ci(r, "perishable_spoiled_count", 2),
+                "Freshness": _fmt_ci(r, "mean_freshness_at_pickup", 3),
+                "Cap Util": _fmt_ci(r, "mean_capacity_utilisation", 3),
+                "+Delta Vol km": f"{r['delta_mean_km']['mean']:+.2f}",
+                "+Delta Benefit": f"{r['delta_benefit']['mean']:+.3f}",
+            }
+            for crit in ("freshness", "capacity")
+            for r in secondary_report[crit]
+        ]
+    )
+    _write_table_bundle(secondary_df, tables_dir, "secondary_sensitivity", "Strict-Mode Secondary Criterion Sensitivity on 30 TEST_SEEDS")
+
+    idle_df = pd.DataFrame(
+        [
+            {
+                "slot_window": r["slot_label"],
+                "volunteers_available": r["available_volunteers"],
+                "newly_ready_mean": r["newly_ready_mean"],
+                "cum_ready_mean": r["cum_ready_mean"],
+                "used_slots_mean": r["used_slots_mean"],
+                "idle_slots_mean": r["idle_slots_mean"],
+                "note": "Demand-starved (ready < avail)"
+                if r["idle_slots_mean"] > 0.0
+                else "Supply-saturated",
+            }
+            for r in idle_rows
+        ]
+    )
     _write_table_bundle(idle_df, tables_dir, "idle_slots", "Slot-by-Slot Volunteers Available vs. Orders Ready and Idle Slots (30 TEST_SEEDS)")
 
     hourly_df = pd.DataFrame(hourly_rows)
     _write_table_bundle(hourly_df, tables_dir, "hourly_perishables", "Perishable Orders Ready vs. Served by Hour Across 30 TEST_SEEDS")
 
     scalability_df = pd.DataFrame(scalability_rows)
-    _write_table_bundle(scalability_df, tables_dir, "scalability", "Synthetic Scalability Benchmark (Jittered Replication, Fixed Tuned Weights)")
+    _write_table_bundle(scalability_df, tables_dir, "scalability", "Synthetic Scalability Benchmark (Jittered Replication, Strict Default Mode)")
 
     runtime_df = pd.DataFrame(
         [
             {"Stage": "Cleaning pipeline (500 orders, 50 volunteers)", "Duration_ms": clean_ms},
-            {"Stage": "Urgency tuning (9 candidates x 30 TUNING_SEEDS)", "Duration_ms": tune_ms},
-            {"Stage": "Exact slot_lsa solve (N=500, V=50)", "Duration_ms": default_solve_ms},
+            {"Stage": "Retained soft-mode tuning (9 x 30 TUNING_SEEDS)", "Duration_ms": tune_ms},
+            {"Stage": "Exact slot_lsa_strict solve (N=500, V=50)", "Duration_ms": default_solve_ms},
             {"Stage": "Order explanation (3 counterfactual re-solves)", "Duration_ms": explain_ms},
             {"Stage": "Full 30-seed test evaluation suite", "Duration_ms": eval_ms},
             {"Stage": "Tableau CSV export (8 CSVs)", "Duration_ms": export_ms},
-            {"Stage": "Scalability N=5000 (synthetic)", "Duration_ms": scalability_rows[-1]["solve_time_ms"]},
+            {"Stage": "Scalability N=5000 (synthetic strict)", "Duration_ms": scalability_rows[-1]["solve_time_ms"]},
         ]
     )
     _write_table_bundle(runtime_df, tables_dir, "runtime", "Observed Pipeline and Solver Runtimes")
@@ -1384,27 +1122,32 @@ def generate_all_results(
     _plot_figures(
         figures_dir=figures_dir,
         baseline_summary=baseline_summary,
-        per_method_runs=per_method_runs,
-        pareto_curve=pareto_curve,
+        paired_diffs=paired_diffs,
+        sweep_report=sweep_report,
         supply_rows=supply_rows,
+        secondary_report=secondary_report,
         scen_orders=scen_orders,
         scen_vols=scen_vols,
         default_res=default_res,
         scalability_rows=scalability_rows,
     )
 
-    # 8. Write RESULTS.md (closed code fences guaranteed)
-    invariant_served = baseline_summary["slot_lsa"]["served_pct"]
-    invariant_util = baseline_summary["slot_lsa"]["slot_utilisation"]
-    invariant_gini = baseline_summary["slot_lsa"]["load_gini"]
+    # 8. Write RESULTS.md
+    invariant_served = baseline_summary["slot_lsa_strict"]["served_pct"]
+    invariant_util = baseline_summary["slot_lsa_strict"]["slot_utilisation"]
+    invariant_gini = baseline_summary["slot_lsa_strict"]["load_gini"]
     ub_summary = baseline_summary["perishable_upper_bound"]
+    pop_km = price_of_priority["mean_volunteer_km"]
+    pop_pct = price_of_priority["pct_above_floor"]
+    gap_km = heuristic_gap["mean_volunteer_km"]
+    gap_pct = heuristic_gap["pct_reduction_vs_priority_greedy"]
 
     results_md = f"""# ServeBeforeSpoil Reproducible Results
 
 - **Git provenance:** `{git_describe}` (commit `{git_commit}`)
 - **Default Scenario ID:** `{sid}` (`mode="simulated"`, `slot_minutes=30`, `use_end_location=True`)
-- **Seed Split:** Disjoint `TUNING_SEEDS = 100..129` (`30` seeds) for weight selection; `TEST_SEEDS = 42..71` (`30` held-out seeds) for evaluation.
-- **Tuned `DEFAULT_WEIGHTS`:** `distance={DEFAULT_WEIGHTS['distance']:.4f}`, `freshness={DEFAULT_WEIGHTS['freshness']:.4f}`, `capacity={DEFAULT_WEIGHTS['capacity']:.4f}`, `urgency={DEFAULT_WEIGHTS['urgency']:.2f}`
+- **Default Solver Mode:** `priority_mode="strict"` (`perishable_skip_penalty = N_orders + 1`) with declared zero-tuning secondary weights `distance=1.0, freshness=0.0, capacity=0.0, urgency=0.0`.
+- **Seed Split:** `TEST_SEEDS = 42..71` (`30` held-out seeds) for all evaluation tables; disjoint `TUNING_SEEDS = 100..129` (`30` seeds) used only for the retained `slot_lsa_soft` comparison.
 - **Provenance:** Every deterministic scalar cited here is stored in `docs/results/numbers.json` with experiment name, seeds, `scenario_id`, `git_commit`, and `git_describe`.
 
 ---
@@ -1412,65 +1155,70 @@ def generate_all_results(
 ## 1. Dataset Description
 {_df_to_markdown(dataset_df)}
 
-## 2. Scenario Configuration & Seed Split
+## 2. Scenario Configuration, Modes & Seed Split
 {_df_to_markdown(scen_df)}
 
-## 3. Urgency Weight Tuning on `TUNING_SEEDS` (`100..129`)
-Selection rule fixed before running on test seeds: choose minimum mean `perishable_spoiled_count`, then among candidates within `0.5` spoiled of that minimum, pick the lowest `mean_volunteer_km`.
+## 3. Retained Balanced-Mode Urgency Tuning on `TUNING_SEEDS` (`100..129`)
+The Step 7 soft-mode hyperparameter selection is retained strictly for transparency alongside the zero-tuning strict default.
 
 {_df_to_markdown(tuning_df)}
 
 ## 4. Test-Seed Comparison (`TEST_SEEDS = 42..71`, Mean +/- 95% Student's *t* CI)
-**Omitted invariant KPIs note:** `served_pct` (`{invariant_served['mean']:.2f} +/- {invariant_served['ci_half_width']:.2f}%`), `slot_utilisation` (`{invariant_util['mean']:.3f} +/- {invariant_util['ci_half_width']:.3f}`), and `load_gini` (`{invariant_gini['mean']:.4f} +/- {invariant_gini['ci_half_width']:.4f}`) are identical across every full-day policy by construction because demand (`500` orders) far exceeds post-09:30 volunteer capacity (`332` fixed slots across `50` volunteers), saturating all shifts after the first slot. The feasibility upper bound `perishable_upper_bound` shows at most `{ub_summary['perishables_served']['mean']:.2f} +/- {ub_summary['perishables_served']['ci_half_width']:.2f}` of `89` perishables (`{ub_summary['perishable_served_pct']['mean']:.2f}%`) can be served under slot/shift/capacity feasibility.
+**Omitted invariant KPIs note:** `served_pct` (`{invariant_served['mean']:.2f} +/- {invariant_served['ci_half_width']:.2f}%`), `slot_utilisation` (`{invariant_util['mean']:.3f} +/- {invariant_util['ci_half_width']:.3f}`), and `load_gini` (`{invariant_gini['mean']:.4f} +/- {invariant_gini['ci_half_width']:.4f}`) are identical across full-day policies due to post-09:30 supply saturation. `perishable_upper_bound` shows at most `{ub_summary['perishables_served']['mean']:.2f} +/- {ub_summary['perishables_served']['ci_half_width']:.2f}` of `89` perishables (`{ub_summary['perishable_served_pct']['mean']:.2f}%`) are feasibly savable.
 
-Why `edf_basic` matches `fifo` distance (`~100 km/vol`): all `411` non-perishable orders share `spoil_deadline = 17:00`, so breaking equal-deadline ties by `(ready_time, request_id)` dispatches non-perishables in an order uncorrelated with distance; `priority_greedy` fixes this by dispatching remaining non-perishables with global nearest-pair greedy.
+- **Price of priority** (`km(slot_lsa_strict) - km(pure_distance_optimum)`): **`{pop_km['mean']:+.2f} +/- {pop_km['ci_half_width']:.2f} km/vol`** (`{pop_pct['mean']:+.2f}%` above distance floor).
+- **Heuristic gap** (`km(priority_greedy) - km(slot_lsa_strict)`): **`{gap_km['mean']:+.2f} +/- {gap_km['ci_half_width']:.2f} km/vol`** (**`{gap_pct['mean']:.2f}%`** reduction vs. `priority_greedy`).
 
 {_df_to_markdown(baseline_df)}
 
 ## 5. Per-Seed Win Counts & Paired Mean Differences (`TEST_SEEDS = 42..71`)
 {_df_to_markdown(win_df)}
 
-## 6. Supply Sensitivity Across Slot Durations (`15m..60m`, `TEST_SEEDS = 42..71`, Fixed Tuned Weights)
+## 6. Strict-Mode Secondary Criteria Sensitivity (`TEST_SEEDS = 42..71`)
+What each secondary criterion buys in strict mode (zero tuning; weight on criterion with remainder on `distance`):
+
+{_df_to_markdown(secondary_df)}
+
+## 7. Supply Sensitivity Across Slot Durations (`15m..60m`, `TEST_SEEDS = 42..71`, Fixed Mode & Weights)
 {_df_to_markdown(supply_df)}
 
-## 7. Shelf-Life Sensitivity (`x0.5, x1.0, x1.5`, `TEST_SEEDS = 42..71`, Fixed Tuned Weights)
+## 8. Shelf-Life Sensitivity (`x0.5, x1.0, x1.5`, `TEST_SEEDS = 42..71`, Fixed Mode & Weights)
 {_df_to_markdown(shelf_df)}
 
-## 8. Weight Ablation (`TEST_SEEDS = 42..71`, Fixed Tuned Weights Base)
+## 9. Retained Balanced-Mode Weight Ablation (`TEST_SEEDS = 42..71`)
 {_df_to_markdown(ablation_df)}
 
-## 9. Slot-by-Slot Demand-Starved Idle Slots (`TEST_SEEDS = 42..71`)
-Early `09:00-09:30` volunteer capacity exceeds initially ready orders (`19-20` orders on average vs. `22` available shifts), leaving the only idle slots of the day (`~2-3` slots). From `09:30` onward, cumulative ready orders strictly exceed available volunteer-slots.
-
+## 10. Slot-by-Slot Demand-Starved Idle Slots (`TEST_SEEDS = 42..71`)
 {_df_to_markdown(idle_df)}
 
-## 10. Perishable Orders Ready vs. Served by Hour (`TEST_SEEDS = 42..71`)
+## 11. Perishable Orders Ready vs. Served by Hour (`TEST_SEEDS = 42..71`)
 {_df_to_markdown(hourly_df)}
 
-## 11. Synthetic Scalability (Jittered Replication, Tuned Weights)
+## 12. Synthetic Scalability (Jittered Replication, Strict Default Mode)
 {_df_to_markdown(scalability_df)}
 
-## 12. Observed Runtime Breakdown
+## 13. Observed Runtime Breakdown
 {_df_to_markdown(runtime_df)}
 
 ---
 
-## 13. Figures
+## 14. Figures
 
-- `figures/fig1_baseline_comparison.png` (`.svg`): 30-test-seed mean and 95% CI bars for perishables saved (%) and volunteer route distance (km) across all methods and `lexi_reference`.
-- `figures/fig2_pareto_tradeoff.png` (`.svg`): 30-test-seed Pareto trade-off between mean volunteer distance (km) and spoiled perishable count with 95% x/y CIs per method plus the `slot_lsa` urgency sweep curve and highlighted tuned point (`w_u=0.45`).
-- `figures/fig3_supply_sensitivity.png` (`.svg`): 30-test-seed perishables saved (%) across slot durations (`15m–60m`) at fixed tuned weights.
-- `figures/fig4_paired_differences.png` (`.svg`): Per-seed differences (`slot_lsa` tuned minus `priority_greedy`) across `TEST_SEEDS` (`42..71`).
-- `figures/fig5_dispatch_timeline.png` (`.svg`): Tuned `slot_lsa` volunteer shift-by-slot schedule on seed `42`.
+- `figures/fig1_baseline_comparison.png` (`.svg`): 30-test-seed mean and 95% CI bars across all 11 solvable methods and reference bounds.
+- `figures/fig2_pareto_tradeoff.png` (`.svg`): 30-test-seed Pareto trade-off between volunteer distance and spoiled perishables.
+- `figures/fig3_supply_sensitivity.png` (`.svg`): 30-test-seed perishables saved (%) across slot durations (`15m–60m`).
+- `figures/fig4_paired_differences.png` (`.svg`): Per-seed differences (`slot_lsa_strict` minus `priority_greedy`).
+- `figures/fig5_dispatch_timeline.png` (`.svg`): Strict default `slot_lsa_strict` schedule on seed `42`.
 - `figures/fig6_scalability.png` (`.svg`): Log-log runtime scaling across synthetic order counts `N` in `{{500, 1000, 2000, 5000}}`.
-- `figures/fig7_pct_upper_bound.png` (`.svg`): 30-test-seed perishables saved expressed as percentage of `perishable_upper_bound` with 95% CI bars.
+- `figures/fig7_pct_upper_bound.png` (`.svg`): Perishables saved as percentage of `perishable_upper_bound`.
 - `figures/fig8_map_screenshot.png`: Dashboard map view.
 - `figures/fig9_explain_panel_screenshot.png`: Counterfactual order explanation panel.
+- `figures/fig10_secondary_sensitivity.png` (`.svg`): Price (km) vs. benefit for Freshness and Capacity weights (`0.0–0.4`) in strict mode.
 
 ---
 
 ## Appendix: Paired Wilcoxon Signed-Rank Tests (`TEST_SEEDS = 42..71`)
-*Statistical scope note: The 30 test seeds are Monte Carlo simulation replicates over the same 500 Pittsburgh FoodGo orders and 50 volunteers. Small p-values reflect simulation replication count for the fixed instance rather than real-world out-of-sample generalisation.*
+*Statistical scope note: The 30 test seeds are Monte Carlo simulation replicates over the same 500 Pittsburgh FoodGo orders and 50 volunteers.*
 
 {_df_to_markdown(appendix_df)}
 
@@ -1480,6 +1228,7 @@ Early `09:00-09:30` volunteer capacity exceeds initially ready orders (`19-20` o
 
 ```bash
 make setup
+make data
 make results
 ```
 """
