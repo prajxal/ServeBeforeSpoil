@@ -1,3 +1,5 @@
+export type PriorityMode = "strict" | "balanced";
+
 export interface WeightsDict {
   distance: number;
   freshness: number;
@@ -103,6 +105,7 @@ export interface UnassignedOrderOut {
 
 export interface AssignmentsResponse {
   run_id: string;
+  priority_mode: PriorityMode;
   scenario: ScenarioConfigOut;
   weights: WeightsDict;
   total_slots: number;
@@ -191,6 +194,7 @@ export interface BestBaselineComparison {
 
 export interface MetricsResponse {
   run_id: string;
+  priority_mode: PriorityMode;
   scenario_id: string;
   simulated: boolean;
   served_pct: number;
@@ -202,6 +206,7 @@ export interface MetricsResponse {
   mean_volunteer_km: number;
   total_km: number;
   slot_utilisation: number;
+  mean_capacity_utilisation: number;
   load_gini: number;
   total_orders: number;
   total_volunteers: number;
@@ -234,17 +239,28 @@ export interface SweepPoint {
   urgency_weight: number;
   weights: WeightsDict;
   perishable_spoiled_count: number;
+  perishable_spoiled_ci?: StatWithCI;
   perishable_served_pct: number;
+  perishable_served_pct_ci?: StatWithCI;
   served_pct: number;
   mean_volunteer_km: number;
+  mean_volunteer_km_ci?: StatWithCI;
   total_km: number;
   mean_freshness_at_pickup: number;
+  mean_capacity_utilisation?: number;
 }
 
 export interface EvaluationSweepResponse {
-  scenario_id: string;
-  seed: number;
+  num_seeds: number;
+  seeds: number[];
   simulated: boolean;
+  strict_reference?: {
+    method: string;
+    perishable_spoiled_count: StatWithCI;
+    mean_volunteer_km: StatWithCI;
+    perishable_served_pct: StatWithCI;
+    mean_freshness_at_pickup: StatWithCI;
+  };
   points: SweepPoint[];
 }
 
@@ -252,11 +268,12 @@ export interface SupplyPoint {
   slot_minutes: number;
   total_slots: number;
   available_slots: number;
-  methods: Record<string, Record<string, number>>;
+  methods: Record<string, Record<string, StatWithCI>>;
 }
 
 export interface EvaluationSupplyResponse {
-  seed: number;
+  num_seeds: number;
+  seeds: number[];
   simulated: boolean;
   slot_lengths: number[];
   results: SupplyPoint[];

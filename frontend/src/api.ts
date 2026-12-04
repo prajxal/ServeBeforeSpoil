@@ -9,6 +9,7 @@ import type {
   OrderOut,
   PaginatedOrdersResponse,
   PaginatedVolunteersResponse,
+  PriorityMode,
   VolunteerOut,
   WeightsDict,
 } from "./types";
@@ -55,12 +56,13 @@ export async function fetchDashboardData(): Promise<DashboardData> {
 }
 
 export async function recomputeAssignments(
-  weights: WeightsDict
+  weights: WeightsDict,
+  priorityMode: PriorityMode = "strict"
 ): Promise<{ assignments: AssignmentsResponse; metrics: MetricsResponse }> {
   const assignmentsRes = await fetchJson<AssignmentsResponse>("/assignments", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ weights }),
+    body: JSON.stringify({ priority_mode: priorityMode, weights }),
   });
   const metricsRes = await fetchJson<MetricsResponse>(
     `/metrics?run_id=${encodeURIComponent(assignmentsRes.run_id)}`

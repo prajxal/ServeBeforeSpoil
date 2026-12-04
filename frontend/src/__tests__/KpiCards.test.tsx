@@ -5,6 +5,7 @@ import type { MetricsResponse } from "../types";
 
 const SAMPLE_METRICS: MetricsResponse = {
   run_id: "5169297811a8",
+  priority_mode: "strict",
   scenario_id: "dbd8c181607a",
   simulated: true,
   served_pct: 65.8,
@@ -16,6 +17,7 @@ const SAMPLE_METRICS: MetricsResponse = {
   mean_volunteer_km: 71.28,
   total_km: 3563.83,
   slot_utilisation: 0.991,
+  mean_capacity_utilisation: 0.625,
   load_gini: 0.0747,
   total_orders: 500,
   total_volunteers: 50,

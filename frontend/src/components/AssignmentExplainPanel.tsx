@@ -32,13 +32,25 @@ function formatCounterfactualCost(alt: AlternativeExplanation): string {
     return "Counterfactual skipped";
   }
   const cf = alt.counterfactual;
-  const parts: string[] = [
-    `would reduce total score by ${Math.abs(cf.delta_total_score).toFixed(3)}`,
-  ];
+  const parts: string[] = [];
   if (cf.delta_perishables_spoiled > 0) {
-    parts.push(`+${cf.delta_perishables_spoiled} perishable spoiled`);
-  } else if (cf.delta_perishables_spoiled < 0) {
-    parts.push(`${cf.delta_perishables_spoiled} perishable spoiled`);
+    const k = cf.delta_perishables_spoiled;
+    parts.push(`would spoil ${k} more perishable${k === 1 ? "" : "s"}`);
+    if (Math.abs(cf.delta_total_score) >= 1e-4) {
+      const sign = cf.delta_total_score > 0 ? "+" : "";
+      parts.push(`secondary score ${sign}${cf.delta_total_score.toFixed(3)}`);
+    }
+  } else {
+    if (cf.delta_total_score <= -1e-4) {
+      parts.push(`would reduce total score by ${Math.abs(cf.delta_total_score).toFixed(3)}`);
+    } else if (cf.delta_total_score >= 1e-4) {
+      parts.push(`would change total score by +${cf.delta_total_score.toFixed(3)}`);
+    } else {
+      parts.push("leaves total score unchanged");
+    }
+    if (cf.delta_perishables_spoiled < 0) {
+      parts.push(`${cf.delta_perishables_spoiled} perishable spoiled`);
+    }
   }
   if (Math.abs(cf.delta_mean_km) >= 0.01) {
     const sign = cf.delta_mean_km > 0 ? "+" : "";

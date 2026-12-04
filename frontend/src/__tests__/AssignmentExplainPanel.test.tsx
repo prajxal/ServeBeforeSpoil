@@ -165,7 +165,9 @@ describe("AssignmentExplainPanel", () => {
     );
     expect(screen.getByText("Cost of choosing this instead")).toBeInTheDocument();
     expect(
-      screen.getByText("would reduce total score by 0.120, +1 perishable spoiled, +0.45 km/vol")
+      screen.getByText(
+        "would spoil 1 more perishable, secondary score -0.120, +0.45 km/vol"
+      )
     ).toBeInTheDocument();
     expect(screen.getByText("Hard-blocked: capacity too small")).toBeInTheDocument();
   });

@@ -82,9 +82,10 @@ export function KpiCards({ metrics }: KpiCardsProps) {
     <section aria-labelledby="kpi-heading">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="kpi-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-600">
-          Operational KPIs vs. Best Baseline
+          Live Single-Run Operational KPIs vs. Best Baseline
         </h2>
         <span className="text-xs text-slate-500">
+          Single run ({metrics.priority_mode === "strict" ? "Strict" : "Balanced"} mode) ·{" "}
           {metrics.simulated ? "Simulated windows/shelf lives" : "Dataset as-is"} · solved in{" "}
           {metrics.solve_time_ms.toFixed(1)} ms
         </span>

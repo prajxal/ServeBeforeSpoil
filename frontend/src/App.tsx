@@ -14,6 +14,7 @@ import { WeightControls } from "./components/WeightControls";
 import type {
   EvaluationSuiteData,
   OrderExplanation,
+  PriorityMode,
   WeightsDict,
 } from "./types";
 
@@ -170,7 +171,10 @@ export function App() {
     };
   }, [selectedOrderId, activeRunId, explainNonce]);
 
-  async function handleCommitWeights(weights: WeightsDict) {
+  async function handleCommitWeights(
+    weights: WeightsDict,
+    priorityMode: PriorityMode = data?.metrics.priority_mode ?? "strict"
+  ) {
     if (!data) {
       return;
     }
@@ -185,7 +189,7 @@ export function App() {
     setUpdatingWeights(true);
     setRecomputeError(null);
     try {
-      const updated = await recomputeAssignments(weights);
+      const updated = await recomputeAssignments(weights, priorityMode);
       let changed = 0;
       for (const a of updated.assignments.assignments) {
         if (prevMap.get(a.request_id) !== `${a.volunteer_id}:${a.slot_index}`) {
@@ -233,7 +237,19 @@ export function App() {
             </p>
           </div>
           {data && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                title={
+                  data.metrics.priority_mode === "strict"
+                    ? "Strict mode enforces perishable priority via skip penalty N_orders + 1"
+                    : "Balanced mode optimizes weighted total_score without a skip penalty"
+                }
+                className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-900"
+              >
+                {data.metrics.priority_mode === "strict"
+                  ? "Strict priority (default)"
+                  : "Balanced priority"}
+              </span>
               {data.assignments.scenario.simulated ? (
                 <span
                   title="Ready times and perishable shelf lives are simulated on top of the FoodGo CSVs"
@@ -309,6 +325,7 @@ export function App() {
 
             <WeightControls
               activeWeights={data.metrics.active_weights}
+              priorityMode={data.metrics.priority_mode}
               updating={updatingWeights}
               reshuffledCount={reshuffledCount}
               onCommitWeights={handleCommitWeights}
