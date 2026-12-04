@@ -17,6 +17,7 @@ from app.engine.assignment import (
     SlotAssignmentRecord,
     SlotAssignmentResult,
     UnassignedReason,
+    strict_skip_penalty_for_orders,
 )
 from app.engine.scenario import (
     ScenarioConfig,
@@ -190,28 +191,51 @@ def solve_counterfactual(
     force_row_idx: int,
     force_order_idx: int,
 ) -> CounterfactualImpact:
-    """Force (force_row_idx, force_order_idx) and re-solve the remaining problem exactly."""
+    """Force (force_row_idx, force_order_idx) and re-solve the remaining problem exactly.
+
+    Under strict priority mode (or any positive perishable_skip_penalty), the objective is
+    ``sum(secondary_total_score) - penalty * spoiled_perishables``. Optimality guarantees
+    ``actual_obj >= cf_obj`` (``opportunity_cost_score >= 0``), while ``delta_total_score``
+    reports the change in secondary score only.
+    """
     if not bool(slot_matrix.feasible[force_row_idx, force_order_idx]):
         raise ValueError("Cannot run counterfactual on an infeasible (volunteer, slot, order) edge")
 
     n_rows, n_orders = slot_matrix.feasible.shape
     n_vols = len(volunteers_df)
     order_perish = orders_df["perishable"].to_numpy(dtype=bool)
+    total_perish = int(np.sum(order_perish))
 
-    actual_sum = sum(a.total_score for a in actual_result.assignments)
-    actual_perish = sum(
-        1
-        for a in actual_result.assignments
-        if bool(order_perish[int(np.searchsorted(slot_matrix.request_ids, a.request_id))])
-    )
-    actual_mean_km = (
-        sum(a.distance_km for a in actual_result.assignments) / n_vols
-        if n_vols > 0
-        else 0.0
-    )
+    penalty = float(actual_result.perishable_skip_penalty)
+    if penalty <= 0.0 and actual_result.priority_mode == "strict":
+        penalty = strict_skip_penalty_for_orders(n_orders)
+
+    vs_to_row = {vs: idx for idx, vs in enumerate(slot_matrix.active_vol_slots)}
+    vol_id_to_idx = {int(v): idx for idx, v in enumerate(slot_matrix.volunteer_ids)}
+    req_id_to_idx = {int(r): idx for idx, r in enumerate(slot_matrix.request_ids)}
+
+    actual_sum = 0.0
+    actual_km = 0.0
+    actual_perish = 0
+    for a in actual_result.assignments:
+        o_idx = req_id_to_idx[a.request_id]
+        v_idx = vol_id_to_idx.get(a.volunteer_id)
+        r_idx = vs_to_row.get((v_idx, a.slot_index)) if v_idx is not None else None
+        if r_idx is not None:
+            actual_sum += float(slot_matrix.total_score[r_idx, o_idx])
+            actual_km += float(slot_matrix.distance_km[r_idx, o_idx])
+        else:
+            actual_sum += float(a.total_score)
+            actual_km += float(a.distance_km)
+        if bool(order_perish[o_idx]):
+            actual_perish += 1
+
+    actual_spoiled = total_perish - actual_perish
+    actual_obj = actual_sum - penalty * actual_spoiled
+    actual_mean_km = actual_km / n_vols if n_vols > 0 else 0.0
 
     # Short-circuit if forcing the exact already-chosen (volunteer, slot, order) pair:
-    # avoids tie-breaking drift on secondary metrics when total_score is tied.
+    # avoids tie-breaking drift on secondary metrics when total objective is tied.
     forced_v_idx, forced_s_idx = slot_matrix.active_vol_slots[force_row_idx]
     forced_vol_id = int(slot_matrix.volunteer_ids[forced_v_idx])
     forced_req_id = int(slot_matrix.request_ids[force_order_idx])
@@ -245,15 +269,25 @@ def solve_counterfactual(
         n_rem_r = len(rem_rows)
         n_rem_c = len(rem_cols)
 
+        infeasible_cost = INFEASIBLE_COST
+        if penalty > 0.0:
+            infeasible_cost = max(
+                INFEASIBLE_COST, (SKIP_COST + penalty + 10.0) * max(1, n_orders)
+            )
+
         cost = np.full(
-            (n_rem_r + n_rem_c, n_rem_c), INFEASIBLE_COST, dtype=np.float64
+            (n_rem_r + n_rem_c, n_rem_c), infeasible_cost, dtype=np.float64
         )
         if n_rem_r > 0:
             sub_feas = slot_matrix.feasible[np.ix_(rem_rows, rem_cols)]
             sub_scores = slot_matrix.total_score[np.ix_(rem_rows, rem_cols)]
-            cost[:n_rem_r, :] = np.where(sub_feas, 1.0 - sub_scores, INFEASIBLE_COST)
+            cost[:n_rem_r, :] = np.where(sub_feas, 1.0 - sub_scores, infeasible_cost)
         diag = np.arange(n_rem_c, dtype=np.int64)
-        cost[n_rem_r + diag, diag] = SKIP_COST
+        skip_costs = np.full(n_rem_c, SKIP_COST, dtype=np.float64)
+        if penalty > 0.0:
+            rem_perish = order_perish[rem_cols]
+            skip_costs = np.where(rem_perish, SKIP_COST + penalty, SKIP_COST)
+        cost[n_rem_r + diag, diag] = skip_costs
 
         r_ind, c_ind = linear_sum_assignment(cost)
 
@@ -272,12 +306,20 @@ def solve_counterfactual(
 
         cf_mean_km = cf_km / n_vols if n_vols > 0 else 0.0
 
-    # Because actual_result is globally optimal, actual_sum >= cf_sum (modulo 1e-9 fp rounding).
-    raw_opp_cost = max(0.0, actual_sum - cf_sum)
+    cf_spoiled = total_perish - cf_perish
+    cf_obj = cf_sum - penalty * cf_spoiled
+
+    # Global optimality guarantees actual_obj >= cf_obj (modulo tiny fp rounding).
+    raw_opp_cost = max(0.0, actual_obj - cf_obj)
     if raw_opp_cost < 1e-6:
         raw_opp_cost = 0.0
     opp_cost = round(raw_opp_cost, 6)
-    delta_score = round(-opp_cost, 6) if opp_cost > 0.0 else 0.0
+
+    raw_delta_score = cf_sum - actual_sum
+    if abs(raw_delta_score) < 1e-6:
+        raw_delta_score = 0.0
+    delta_score = round(raw_delta_score, 6)
+
     delta_perish_served = int(cf_perish - actual_perish)
     delta_mean_km = round(cf_mean_km - actual_mean_km, 4)
 
@@ -315,26 +357,39 @@ def _format_assigned_summary(
     cf = top_alt.counterfactual
     alt_slot_str = top_alt.slot_start.strftime("%H:%M")
 
-    impact_parts: list[str] = [f"{cf.delta_total_score:+.3f} total score"]
+    extra_parts: list[str] = []
     if cf.delta_perishables_spoiled > 0:
-        impact_parts.append(f"+{cf.delta_perishables_spoiled} perishable spoiled")
-    elif cf.delta_perishables_spoiled < 0:
-        impact_parts.append(f"{cf.delta_perishables_spoiled} perishable spoiled")
+        spoil_count = cf.delta_perishables_spoiled
+        plural = "s" if spoil_count != 1 else ""
+        impact_phrase = f"would spoil {spoil_count} more perishable{plural}"
+        if abs(cf.delta_total_score) >= 1e-4:
+            extra_parts.append(f"secondary score {cf.delta_total_score:+.3f}")
+    else:
+        if cf.delta_total_score <= -1e-4:
+            impact_phrase = f"would reduce total score by {abs(cf.delta_total_score):.3f}"
+        elif cf.delta_total_score >= 1e-4:
+            impact_phrase = f"would change total score by {cf.delta_total_score:+.3f}"
+        else:
+            impact_phrase = "would leave total score unchanged"
+        if cf.delta_perishables_spoiled < 0:
+            extra_parts.append(f"{cf.delta_perishables_spoiled} perishable spoiled")
+
     if abs(cf.delta_mean_km) >= 0.01:
-        impact_parts.append(f"{cf.delta_mean_km:+.2f} km/volunteer")
-    impact_text = ", ".join(impact_parts)
+        extra_parts.append(f"{cf.delta_mean_km:+.2f} km/volunteer")
+    extra_text = f" ({', '.join(extra_parts)})" if extra_parts else ""
 
     if top_alt.total_score - chosen.total_score > 1e-4:
         return (
             f"Order #{request_id} went to V{chosen.volunteer_id} at {slot_str} "
             f"(score {chosen.total_score:.3f}) instead of individually higher-scoring "
             f"V{top_alt.volunteer_id} ({top_alt.total_score:.3f} at {alt_slot_str}) because "
-            f"forcing V{top_alt.volunteer_id} incurs a counterfactual cost of {impact_text}."
+            f"forcing V{top_alt.volunteer_id} {impact_phrase}{extra_text}."
         )
     return (
         f"Order #{request_id} went to V{chosen.volunteer_id} at {slot_str} "
         f"(score {chosen.total_score:.3f}), outscoring next-best V{top_alt.volunteer_id} "
-        f"({top_alt.total_score:.3f} at {alt_slot_str}; counterfactual impact: {impact_text})."
+        f"({top_alt.total_score:.3f} at {alt_slot_str}; forcing V{top_alt.volunteer_id} "
+        f"{impact_phrase}{extra_text})."
     )
 
 

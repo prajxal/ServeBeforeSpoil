@@ -14,23 +14,27 @@ export function DashboardGuide() {
         </p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <strong>Operational KPIs vs. best baseline:</strong> Replace 100%-by-construction
-            metrics with honest rates (Perishables Saved %, Spoiled Count, Orders Served %, Mean
-            Volunteer km, Slot Utilisation, and Mean Freshness) plus live deltas against the best
-            slot-feasible baseline (e.g., <code>edf</code> or <code>nearest_greedy</code>). At
-            default weights, <code>edf</code> can save more perishables at higher route distance,
-            while raising the Urgency slider shifts the trade-off toward fewer spoiled orders.
+            <strong>Strict vs. Balanced priority modes:</strong> <code>Strict</code> mode (default)
+            attaches skip penalty <code>N_orders + 1</code> to perishables so no secondary-score
+            gain can sacrifice a savable perishable order. Presets include{" "}
+            <em>Fresh &amp; short (default)</em> (0.90 distance / 0.10 freshness, selected on
+            tuning seeds 100–129 for &ge;95% of greedy freshness), <em>Shortest routes</em>{" "}
+            (1.0 distance), or <em>Balanced criteria</em> (0.4375 distance, 0.3125 freshness,
+            0.25 capacity). Switch to <code>Balanced</code> mode to explore the legacy
+            urgency-weight trade-off (default 45% urgency, tuned strictly on seeds 100–129).
+          </li>
+          <li>
+            <strong>Live Single-Run KPIs vs. 30-Test-Seed Evaluation:</strong> The top cards report
+            single-run metrics for the active scenario vs. slot-feasible baselines on that same
+            run, while the Evaluation section below summarizes 30-test-seed means (seeds 42–71)
+            with 95% confidence intervals.
           </li>
           <li>
             <strong>Map, Dispatch Timeline &amp; Explanation panel:</strong> Inspect served vs.
             unassigned orders on the map or in the volunteer shift timeline (<code>P</code> =
-            perishable, <code>S</code> = standard, with deadline ticks). Click any cell, marker, or
-            unassigned order to view component scores, runner-ups, or unserved reasons.
-          </li>
-          <li>
-            <strong>Evaluation section:</strong> Summarizes 30-seed baseline comparisons (95% t-CIs),
-            the urgency-weight trade-off curve with your current slider setting marked, and supply
-            sensitivity across 15–60 minute slots.
+            perishable, <code>S</code> = standard, with deadline ticks). Click any order to view
+            component contributions, hard blockers, and exact counterfactual opportunity costs
+            (highlighting when an alternative <em>would spoil k more perishable(s)</em>).
           </li>
         </ul>
       </div>

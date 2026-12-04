@@ -1,18 +1,18 @@
 \begin{table}[htbp]
 \centering
-\caption{Perishable Orders Ready vs. Served by Hour (Seed 42, Simulated)}
-\begin{tabular}{llllll}
+\caption{Perishable Orders Ready vs. Served by Hour Across 30 TEST\_SEEDS}
+\begin{tabular}{llllllll}
 \hline
-hour\_window & perishable\_ready\_count & slot\_lsa\_served & slot\_lsa\_saved\_pct & edf\_served & edf\_saved\_pct \\
+hour\_window & perishable\_ready\_mean & slot\_lsa\_strict\_served\_mean & slot\_lsa\_strict\_saved\_pct & priority\_greedy\_served\_mean & priority\_greedy\_saved\_pct & edf\_basic\_served\_mean & edf\_basic\_saved\_pct \\
 \hline
-09:00-10:00 & 17 & 14 & 82.35 & 17 & 100.0 \\
-10:00-11:00 & 16 & 15 & 93.75 & 16 & 100.0 \\
-11:00-12:00 & 16 & 12 & 75.0 & 16 & 100.0 \\
-12:00-13:00 & 12 & 11 & 91.67 & 12 & 100.0 \\
-13:00-14:00 & 13 & 10 & 76.92 & 10 & 76.92 \\
-14:00-15:00 & 12 & 8 & 66.67 & 10 & 83.33 \\
-15:00-16:00 & 3 & 1 & 33.33 & 0 & 0.0 \\
-16:00-17:00 & 0 & 0 & 0.0 & 0 & 0.0 \\
+09:00-10:00 & 14.1 & 14.1 & 100.0 & 14.1 & 100.0 & 14.1 & 100.0 \\
+10:00-11:00 & 14.77 & 14.77 & 100.0 & 14.77 & 100.0 & 14.77 & 100.0 \\
+11:00-12:00 & 15.0 & 15.0 & 100.0 & 15.0 & 100.0 & 15.0 & 100.0 \\
+12:00-13:00 & 14.33 & 14.33 & 100.0 & 14.33 & 100.0 & 14.33 & 100.0 \\
+13:00-14:00 & 14.27 & 14.27 & 100.0 & 14.27 & 100.0 & 12.67 & 88.79 \\
+14:00-15:00 & 13.4 & 13.4 & 100.0 & 13.4 & 100.0 & 8.07 & 60.2 \\
+15:00-16:00 & 3.13 & 3.13 & 100.0 & 3.13 & 100.0 & 0.53 & 17.02 \\
+16:00-17:00 & 0.0 & 0.0 & 0.0 & 0.0 & 0.0 & 0.0 & 0.0 \\
 \hline
 \end{tabular}
 \end{table}

@@ -5,20 +5,76 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 import pandas as pd
 
 from app.engine.scenario import ScenarioConfig, compute_feasibility_matrix, time_to_minutes
 
+PriorityMode = Literal["strict", "balanced"]
+
 EARTH_RADIUS_KM = 6371.0
 WEIGHT_KEYS = ("distance", "freshness", "capacity", "urgency")
-DEFAULT_WEIGHTS: dict[str, float] = {
+
+# Strictly declared shortest-route secondary criterion (zero freshness/capacity/urgency).
+STRICT_SHORTEST_WEIGHTS: dict[str, float] = {
+    "distance": 1.0,
+    "freshness": 0.0,
+    "capacity": 0.0,
+    "urgency": 0.0,
+}
+
+# Freshness-aware default ("Fresh & short"): smallest w_freshness in {0..0.30} achieving
+# >= 0.95 x priority_greedy mean perishable freshness on TUNING_SEEDS (100..129).
+STRICT_DEFAULT_WEIGHTS: dict[str, float] = {
+    "distance": 0.9,
+    "freshness": 0.1,
+    "capacity": 0.0,
+    "urgency": 0.0,
+}
+STRICT_BALANCED_WEIGHTS: dict[str, float] = {
+    "distance": 0.4375,
+    "freshness": 0.3125,
+    "capacity": 0.25,
+    "urgency": 0.0,
+}
+UNTUNED_WEIGHTS: dict[str, float] = {
     "distance": 0.35,
     "freshness": 0.25,
     "capacity": 0.20,
     "urgency": 0.20,
 }
+
+
+def proportional_urgency_weights(
+    urgency_weight: float, anchor_weights: Mapping[str, float] | None = None
+) -> dict[str, float]:
+    """Set urgency_weight and rescale distance/freshness/capacity proportionally."""
+    base = anchor_weights if anchor_weights is not None else UNTUNED_WEIGHTS
+    other_keys = ("distance", "freshness", "capacity")
+    other_base_sum = sum(float(base[k]) for k in other_keys)
+    remaining = max(0.0, 1.0 - float(urgency_weight))
+    weights = {k: (float(base[k]) / other_base_sum) * remaining for k in other_keys}
+    weights["urgency"] = float(urgency_weight)
+    total = sum(weights.values())
+    return {k: v / total for k, v in weights.items()}
+
+
+# Step 7 soft/balanced operating point (tuned strictly on TUNING_SEEDS 100..129).
+SOFT_TUNED_WEIGHTS: dict[str, float] = proportional_urgency_weights(0.45)
+
+# Product default corresponds to strict perishable priority with "Fresh & short" (0.9 distance, 0.1 freshness).
+DEFAULT_WEIGHTS: dict[str, float] = dict(STRICT_DEFAULT_WEIGHTS)
+
+
+def default_weights_for_mode(priority_mode: PriorityMode) -> dict[str, float]:
+    """Return the canonical default weight vector for strict or balanced mode."""
+    if priority_mode == "strict":
+        return dict(STRICT_DEFAULT_WEIGHTS)
+    if priority_mode == "balanced":
+        return dict(SOFT_TUNED_WEIGHTS)
+    raise ValueError(f"Unsupported priority_mode: {priority_mode!r}")
 
 
 @dataclass(frozen=True)

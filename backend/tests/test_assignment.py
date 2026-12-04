@@ -576,3 +576,22 @@ class TestLegacyBaseline:
         full_baseline = solve_rounds_baseline(vols_df, orders_df)
         assert full_baseline.rounds_executed == 10
         assert len(full_baseline.assignments) == 500
+
+
+class TestStrictVsBalancedMode:
+    def test_default_strict_mode_weights_and_penalty(self) -> None:
+        orders_df, vols_df = load_clean_data()
+        strict_res = solve_slot_assignment(vols_df, orders_df)
+        assert strict_res.priority_mode == "strict"
+        assert strict_res.perishable_skip_penalty == 501.0
+        assert strict_res.weights == {
+            "distance": 0.9,
+            "freshness": 0.1,
+            "capacity": 0.0,
+            "urgency": 0.0,
+        }
+
+        balanced_res = solve_slot_assignment(vols_df, orders_df, priority_mode="balanced")
+        assert balanced_res.priority_mode == "balanced"
+        assert balanced_res.perishable_skip_penalty == 0.0
+        assert balanced_res.weights["urgency"] == pytest.approx(0.45)

@@ -13,7 +13,7 @@ import pandas as pd
 
 from app.engine.assignment import solve_slot_assignment
 from app.engine.cleaning import CLEAN_DATA_DIR, load_clean_data
-from app.engine.evaluation import KPI_KEYS, run_evaluation_suite
+from app.engine.evaluation import KPI_KEYS, METHOD_CONFIGS, run_evaluation_suite
 from app.engine.scenario import (
     ScenarioConfig,
     build_scenario,
@@ -44,7 +44,13 @@ def export_tableau_csvs(out_dir: Path = DEFAULT_EXPORT_DIR) -> dict[str, int]:
     base_orders, base_vols = load_clean_data()
     cfg = ScenarioConfig()
     scen_orders, scen_vols = build_scenario(base_orders, base_vols, cfg)
-    result = solve_slot_assignment(scen_vols, scen_orders, scenario_cfg=cfg)
+    result = solve_slot_assignment(
+        scen_vols,
+        scen_orders,
+        weights=METHOD_CONFIGS["slot_lsa_strict"].weights,
+        scenario_cfg=cfg,
+        priority_mode="strict",
+    )
     evaluation = _load_or_build_evaluation(base_orders, base_vols)
 
     assign_by_req = {a.request_id: a for a in result.assignments}
@@ -243,8 +249,9 @@ def export_tableau_csvs(out_dir: Path = DEFAULT_EXPORT_DIR) -> dict[str, int]:
                 "mean_volunteer_km": pt["mean_volunteer_km"],
                 "total_km": pt["total_km"],
                 "mean_freshness_at_pickup": pt["mean_freshness_at_pickup"],
+                "mean_capacity_utilisation": pt.get("mean_capacity_utilisation", ""),
+                "num_seeds": sweep_data["num_seeds"],
                 "simulated": sweep_data["simulated"],
-                "seed": sweep_data["seed"],
             }
         )
 
@@ -260,9 +267,10 @@ def export_tableau_csvs(out_dir: Path = DEFAULT_EXPORT_DIR) -> dict[str, int]:
                 "method": method,
             }
             for kpi_key in KPI_KEYS:
-                entry[kpi_key] = kpi_map[kpi_key]
+                stat = kpi_map.get(kpi_key)
+                entry[kpi_key] = stat["mean"] if isinstance(stat, dict) else stat
+            entry["num_seeds"] = supply_data["num_seeds"]
             entry["simulated"] = supply_data["simulated"]
-            entry["seed"] = supply_data["seed"]
             supply_rows.append(entry)
 
     # 8. ablation.csv
@@ -280,11 +288,18 @@ def export_tableau_csvs(out_dir: Path = DEFAULT_EXPORT_DIR) -> dict[str, int]:
             "urgency_weight": w["urgency"],
         }
         for kpi_key in KPI_KEYS:
-            entry[kpi_key] = k[kpi_key]
-        entry["delta_spoiled_vs_default"] = d["perishable_spoiled_count"]
-        entry["delta_km_vs_default"] = d["mean_volunteer_km"]
+            stat = k[kpi_key]
+            entry[kpi_key] = stat["mean"] if isinstance(stat, dict) else stat
+        sp_delta = d["perishable_spoiled_count"]
+        km_delta = d["mean_volunteer_km"]
+        entry["delta_spoiled_vs_default"] = (
+            sp_delta["mean"] if isinstance(sp_delta, dict) else sp_delta
+        )
+        entry["delta_km_vs_default"] = (
+            km_delta["mean"] if isinstance(km_delta, dict) else km_delta
+        )
+        entry["num_seeds"] = ablation_data["num_seeds"]
         entry["simulated"] = ablation_data["simulated"]
-        entry["seed"] = ablation_data["seed"]
         ablation_rows.append(entry)
 
     tables: dict[str, pd.DataFrame] = {

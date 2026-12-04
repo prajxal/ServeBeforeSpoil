@@ -106,13 +106,13 @@ Each assigned order has 3 rows (`point_order` `1 -> 2 -> 3`) so Tableau Path she
 
 ---
 
-## 5. `baseline_comparison.csv` (60 rows — 6 methods × 10 KPIs)
+## 5. `baseline_comparison.csv` (186 rows — 14 benchmark methods/bounds × reported KPIs)
 
 | Column | Type | Provenance | Meaning |
 | --- | --- | --- | --- |
-| `method` | string | Model / Derived | Policy name (`slot_lsa`, `edf`, `rounds_hungarian`, `nearest_greedy`, `fifo`, `random`). |
-| `kpi` | string | Model / Derived | Metric identifier (`served_pct`, `perishable_served_pct`, `perishable_spoiled_count`, `mean_freshness_at_pickup`, `mean_wait_min_perishable`, `mean_wait_min_non_perishable`, `mean_volunteer_km`, `total_km`, `slot_utilisation`, `load_gini`). |
-| `mean` | float | Model / Derived | Mean across 30 simulated scenario seeds (`42–71`). |
+| `method` | string | Model / Derived | Method or bound (`slot_lsa_strict`, `slot_lsa_strict_shortest`, `slot_lsa_strict_balanced`, `slot_lsa_soft`, `slot_lsa_untuned`, `priority_greedy`, `edf_basic`, `rounds_hungarian`, `rounds_hungarian_soft`, `nearest_greedy`, `fifo`, `random`, `pure_distance_optimum`, `perishable_upper_bound`). |
+| `kpi` | string | Model / Derived | Metric identifier (`served_pct`, `perishable_served_pct`, `perishable_spoiled_count`, `mean_freshness_at_pickup`, `mean_wait_min_perishable`, `mean_wait_min_non_perishable`, `mean_volunteer_km`, `total_km`, `slot_utilisation`, `mean_capacity_utilisation`, `load_gini`, `perishables_served`, `perishable_pct_of_bound`, `solve_time_ms`). |
+| `mean` | float | Model / Derived | Mean across 30 held-out test seeds (`42–71`). |
 | `std` | float | Model / Derived | Sample standard deviation across seeds. |
 | `ci_half_width` | float | Model / Derived | 95% Student's t confidence interval half-width (`df = 29`). |
 | `ci_low` | float | Model / Derived | Lower bound of 95% CI. |
@@ -122,47 +122,48 @@ Each assigned order has 3 rows (`point_order` `1 -> 2 -> 3`) so Tableau Path she
 
 ---
 
-## 6. `urgency_sweep.csv` (11 rows — `urgency_weight` `0.0` to `1.0`)
+## 6. `urgency_sweep.csv` (14 rows — `urgency_weight` `0.0` to `1.0` + checkpoints, balanced mode)
 
 | Column | Type | Provenance | Meaning |
 | --- | --- | --- | --- |
-| `urgency_weight` | float | Model / Derived | Urgency weight (`0.0–1.0` step `0.1`). |
+| `urgency_weight` | float | Model / Derived | Urgency weight (`0.0–1.0` step `0.1`, plus `0.25, 0.35, 0.45`). |
 | `distance_weight` | float | Model / Derived | Proportionally rescaled distance weight. |
 | `freshness_weight` | float | Model / Derived | Proportionally rescaled freshness weight. |
 | `capacity_weight` | float | Model / Derived | Proportionally rescaled capacity weight. |
-| `perishable_spoiled_count` | integer | Model / Derived | Unserved perishable orders past deadline. |
-| `perishable_served_pct` | float | Model / Derived | Percentage of perishables saved (`0–100`). |
-| `served_pct` | float | Model / Derived | Percentage of all orders served (`0–100`). |
-| `mean_volunteer_km` | float | Model / Derived | Mean route km per volunteer. |
-| `total_km` | float | Model / Derived | Total route km across all served orders. |
-| `mean_freshness_at_pickup` | float | Model / Derived | Mean perishable freshness score at pickup slot. |
+| `perishable_spoiled_count` | float | Model / Derived | 30-seed mean unserved perishable orders past deadline. |
+| `perishable_served_pct` | float | Model / Derived | 30-seed mean percentage of perishables saved (`0–100`). |
+| `served_pct` | float | Model / Derived | 30-seed mean percentage of all orders served (`0–100`). |
+| `mean_volunteer_km` | float | Model / Derived | 30-seed mean route km per volunteer. |
+| `total_km` | float | Model / Derived | 30-seed mean total route km across all served orders. |
+| `mean_freshness_at_pickup` | float | Model / Derived | 30-seed mean perishable freshness score at pickup slot. |
+| `mean_capacity_utilisation` | float | Model / Derived | 30-seed mean quantity / volunteer capacity ratio. |
+| `num_seeds` | integer | Simulated | Number of test seeds (`30`: seeds `42–71`). |
 | `simulated` | boolean | Simulated | Always `True`. |
-| `seed` | integer | Simulated | Scenario RNG seed (`42`). |
 
 ---
 
-## 7. `supply_sweep.csv` (30 rows — 5 slot lengths × 6 methods)
+## 7. `supply_sweep.csv` (70 rows — 5 slot lengths × 14 methods, 30 test seeds)
 
 | Column | Type | Provenance | Meaning |
 | --- | --- | --- | --- |
 | `slot_minutes` | integer | Model / Derived | Slot length (`15`, `20`, `30`, `45`, `60`). |
 | `total_slots` | integer | Model / Derived | Discrete slots in `09:00–17:00`. |
 | `available_slots` | integer | Model / Derived | Total volunteer-slot pairs covered by shifts. |
-| `method` | string | Model / Derived | Policy name (`random` averaged across 30 seeded runs). |
-| `<10 KPI columns>` | float/int | Model / Derived | Same definitions as `baseline_comparison.csv` (`kpi` columns pivoted wide). |
+| `method` | string | Model / Derived | Method or bound name (`14` total). |
+| `<11 KPI columns>` | float | Model / Derived | 30-test-seed means for `KPI_KEYS` (including `mean_capacity_utilisation`; blank where N/A for `perishable_upper_bound`). |
+| `num_seeds` | integer | Simulated | Number of test seeds (`30`: seeds `42–71`). |
 | `simulated` | boolean | Simulated | Always `True`. |
-| `seed` | integer | Simulated | Scenario RNG seed (`42`). |
 
 ---
 
-## 8. `ablation.csv` (5 rows — weight ablation variants)
+## 8. `ablation.csv` (5 rows — balanced-mode weight ablation variants, 30 test seeds)
 
 | Column | Type | Provenance | Meaning |
 | --- | --- | --- | --- |
 | `variant` | string | Model / Derived | `full_default`, `no_distance`, `no_freshness`, `no_capacity`, or `no_urgency`. |
-| `distance_weight`, `freshness_weight`, `capacity_weight`, `urgency_weight` | float | Model / Derived | Normalized weights for this variant. |
-| `<10 KPI columns>` | float/int | Model / Derived | Same KPI definitions as above. |
-| `delta_spoiled_vs_default` | float | Model / Derived | Variant `perishable_spoiled_count` minus `full_default`. |
-| `delta_km_vs_default` | float | Model / Derived | Variant `mean_volunteer_km` minus `full_default`. |
+| `distance_weight`, `freshness_weight`, `capacity_weight`, `urgency_weight` | float | Model / Derived | Normalized weights for this balanced-mode variant. |
+| `<11 KPI columns>` | float | Model / Derived | 30-test-seed means for `KPI_KEYS`. |
+| `delta_spoiled_vs_default` | float | Model / Derived | Variant 30-seed mean `perishable_spoiled_count` minus `full_default`. |
+| `delta_km_vs_default` | float | Model / Derived | Variant 30-seed mean `mean_volunteer_km` minus `full_default`. |
+| `num_seeds` | integer | Simulated | Number of test seeds (`30`: seeds `42–71`). |
 | `simulated` | boolean | Simulated | Always `True`. |
-| `seed` | integer | Simulated | Scenario RNG seed (`42`). |

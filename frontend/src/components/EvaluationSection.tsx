@@ -26,12 +26,16 @@ interface EvaluationSectionProps {
 }
 
 const POLICY_META: Record<string, { label: string; color: string }> = {
-  slot_lsa: { label: "slot_lsa (Exact)", color: "#0072B2" },
-  edf: { label: "edf", color: "#D55E00" },
+  slot_lsa_strict: { label: "slot_lsa_strict", color: "#0072B2" },
+  slot_lsa_soft: { label: "slot_lsa_soft", color: "#56B4E9" },
+  slot_lsa_untuned: { label: "slot_lsa_untuned", color: "#94A3B8" },
+  priority_greedy: { label: "priority_greedy", color: "#009E73" },
+  edf_basic: { label: "edf_basic", color: "#D55E00" },
   rounds_hungarian: { label: "rounds_hungarian", color: "#CC79A7" },
-  nearest_greedy: { label: "nearest_greedy", color: "#009E73" },
+  rounds_hungarian_soft: { label: "rounds_hungarian_soft", color: "#8B5CF6" },
+  nearest_greedy: { label: "nearest_greedy", color: "#2B8A3E" },
   fifo: { label: "fifo", color: "#E69F00" },
-  random: { label: "random (30 runs)", color: "#64748B" },
+  random: { label: "random", color: "#64748B" },
 };
 
 const BASELINE_KPI_OPTIONS = [
@@ -101,11 +105,24 @@ export function EvaluationSection({
       slotMinutes: row.slot_minutes,
     };
     for (const policy of Object.keys(POLICY_META)) {
-      const val = row.methods[policy]?.[selectedSupplyKpi] ?? 0;
+      const val = row.methods[policy]?.[selectedSupplyKpi]?.mean ?? 0;
       entry[policy] = Number(val.toFixed(supplyMeta.decimals));
     }
     return entry;
   });
+
+  const strictRefPoint = evaluation.sweep.strict_reference
+    ? [
+        {
+          km: Number(
+            evaluation.sweep.strict_reference.mean_volunteer_km.mean.toFixed(2)
+          ),
+          spoiled: Number(
+            evaluation.sweep.strict_reference.perishable_spoiled_count.mean.toFixed(2)
+          ),
+        },
+      ]
+    : [];
 
   return (
     <section aria-labelledby="evaluation-heading" className="space-y-4">
@@ -149,16 +166,16 @@ export function EvaluationSection({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={baselineChartData}
-                margin={{ top: 10, right: 16, left: 8, bottom: 28 }}
+                margin={{ top: 10, right: 16, left: 26, bottom: 36 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis
                   dataKey="policy"
                   tick={{ fontSize: 10, fill: "#334155" }}
                   interval={0}
-                  angle={-15}
+                  angle={-22}
                   textAnchor="end"
-                  height={46}
+                  height={54}
                 />
                 <YAxis tick={{ fontSize: 11, fill: "#334155" }} />
                 <Tooltip />
@@ -200,7 +217,7 @@ export function EvaluationSection({
                   type="number"
                   dataKey="km"
                   name="Mean Volunteer km"
-                  domain={["auto", "auto"]}
+                  domain={[55, "auto"]}
                   tick={{ fontSize: 11, fill: "#334155" }}
                   label={{
                     value: "Mean Volunteer km",
@@ -226,11 +243,18 @@ export function EvaluationSection({
                 <Tooltip cursor={{ strokeDasharray: "3 3" }} />
                 <Legend verticalAlign="top" height={28} />
                 <Scatter
-                  name="Urgency Sweep (0.0 → 1.0)"
+                  name="Balanced Urgency Sweep (30 Seeds)"
                   data={sweepChartData}
-                  fill="#0072B2"
-                  line={{ stroke: "#0072B2", strokeWidth: 2 }}
+                  fill="#56B4E9"
+                  line={{ stroke: "#56B4E9", strokeWidth: 2 }}
                 />
+                {strictRefPoint.length > 0 && (
+                  <Scatter
+                    name="slot_lsa_strict (30-Seed Mean)"
+                    data={strictRefPoint}
+                    fill="#0072B2"
+                  />
+                )}
                 <ReferenceLine
                   x={metrics.mean_volunteer_km}
                   stroke="#dc2626"
@@ -254,7 +278,7 @@ export function EvaluationSection({
       <figure className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <figcaption className="text-base font-semibold text-slate-900">
-            Supply Sensitivity Across Slot Duration (15m – 60m)
+            Supply Sensitivity Across Slot Duration (15m – 60m, {evaluation.supply.num_seeds} Seeds)
           </figcaption>
           <select
             aria-label="Supply sensitivity metric"
@@ -293,7 +317,7 @@ export function EvaluationSection({
               />
               <YAxis tick={{ fontSize: 11, fill: "#334155" }} />
               <Tooltip />
-              <Legend verticalAlign="top" height={32} />
+              <Legend verticalAlign="top" height={48} wrapperStyle={{ fontSize: 11 }} />
               {Object.entries(POLICY_META).map(([policy, meta]) => (
                 <Line
                   key={policy}
@@ -301,8 +325,8 @@ export function EvaluationSection({
                   dataKey={policy}
                   name={meta.label}
                   stroke={meta.color}
-                  strokeWidth={policy === "slot_lsa" ? 3 : 1.75}
-                  dot={{ r: policy === "slot_lsa" ? 4 : 3 }}
+                  strokeWidth={policy === "slot_lsa_strict" ? 3 : 1.75}
+                  dot={{ r: policy === "slot_lsa_strict" ? 4 : 3 }}
                 />
               ))}
             </LineChart>

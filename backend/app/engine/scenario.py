@@ -17,6 +17,10 @@ DEFAULT_SHELF_LIFE_CHOICES: tuple[int, ...] = (90, 120, 180, 240)
 DEFAULT_SHELF_LIFE_PROBS: tuple[float, ...] = (0.25, 0.35, 0.25, 0.15)
 READY_STEP_MINUTES = 15
 
+# Disjoint seed splits: tuning happens strictly on TUNING_SEEDS; final evaluation reports TEST_SEEDS.
+TUNING_SEEDS: tuple[int, ...] = tuple(range(100, 130))
+TEST_SEEDS: tuple[int, ...] = tuple(range(42, 72))
+
 
 def time_to_minutes(t: dt.time) -> int:
     """Convert a datetime.time to integer minutes since midnight."""

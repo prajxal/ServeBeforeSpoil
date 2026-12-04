@@ -91,7 +91,7 @@ const ASSIGNED_EXPLANATION: OrderExplanation = {
     },
   ],
   displaced_by: [],
-  summary: "Order #147 went to V17 at 09:00 because forcing V14 costs -0.120 score.",
+  summary: "Order #147 went to V17 at 09:00 because forcing V14 would reduce total score by 0.120.",
   compute_time_ms: 51.2,
 };
 
@@ -165,7 +165,9 @@ describe("AssignmentExplainPanel", () => {
     );
     expect(screen.getByText("Cost of choosing this instead")).toBeInTheDocument();
     expect(
-      screen.getByText("-0.120 score, +1 perishable spoiled, +0.45 km/vol")
+      screen.getByText(
+        "would spoil 1 more perishable, secondary score -0.120, +0.45 km/vol"
+      )
     ).toBeInTheDocument();
     expect(screen.getByText("Hard-blocked: capacity too small")).toBeInTheDocument();
   });
