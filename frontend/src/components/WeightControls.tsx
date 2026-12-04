@@ -2,6 +2,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { PriorityMode, WeightsDict } from "../types";
 
 export const STRICT_DEFAULT_WEIGHTS: WeightsDict = {
+  distance: 0.9,
+  freshness: 0.1,
+  capacity: 0.0,
+  urgency: 0.0,
+};
+
+export const STRICT_SHORTEST_WEIGHTS: WeightsDict = {
   distance: 1.0,
   freshness: 0.0,
   capacity: 0.0,
@@ -184,7 +191,8 @@ export function WeightControls({
 
   const modeDefault = isStrict ? STRICT_DEFAULT_WEIGHTS : SOFT_TUNED_WEIGHTS;
   const isDefault = weightsMatch(activeWeights, modeDefault);
-  const isShortestPreset = isStrict && weightsMatch(activeWeights, STRICT_DEFAULT_WEIGHTS);
+  const isDefaultPreset = isStrict && weightsMatch(activeWeights, STRICT_DEFAULT_WEIGHTS);
+  const isShortestPreset = isStrict && weightsMatch(activeWeights, STRICT_SHORTEST_WEIGHTS);
   const isBalancedPreset = isStrict && weightsMatch(activeWeights, STRICT_BALANCED_WEIGHTS);
 
   return (
@@ -273,15 +281,27 @@ export function WeightControls({
           <span className="text-xs font-medium text-slate-600">Strict presets:</span>
           <button
             type="button"
-            disabled={updating || isShortestPreset}
+            disabled={updating || isDefaultPreset}
             onClick={() => applyExactPreset(STRICT_DEFAULT_WEIGHTS, "strict")}
+            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
+              isDefaultPreset
+                ? "border-blue-600 bg-blue-50 text-blue-900"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            Fresh &amp; short (default)
+          </button>
+          <button
+            type="button"
+            disabled={updating || isShortestPreset}
+            onClick={() => applyExactPreset(STRICT_SHORTEST_WEIGHTS, "strict")}
             className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
               isShortestPreset
                 ? "border-blue-600 bg-blue-50 text-blue-900"
                 : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
             }`}
           >
-            Shortest routes (default)
+            Shortest routes
           </button>
           <button
             type="button"

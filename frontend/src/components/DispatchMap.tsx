@@ -21,6 +21,16 @@ function formatTimeShort(hhmmss: string): string {
   return hhmmss.slice(0, 5);
 }
 
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export function DispatchMap({
   orders,
   volunteers,
@@ -38,7 +48,23 @@ export function DispatchMap({
   onSelectOrderRef.current = onSelectOrder;
 
   const [showLines, setShowLines] = useState(true);
+  const [showCoverage, setShowCoverage] = useState(false);
   const switchId = useId();
+  const coverageSwitchId = useId();
+
+  const nearestVolunteerKm = useMemo(() => {
+    const out = new Map<number, number>();
+    if (volunteers.length === 0) return out;
+    for (const order of orders) {
+      let best = Infinity;
+      for (const vol of volunteers) {
+        const d = haversineKm(order.pickup_lat, order.pickup_lon, vol.start_lat, vol.start_lon);
+        if (d < best) best = d;
+      }
+      out.set(order.request_id, best);
+    }
+    return out;
+  }, [orders, volunteers]);
 
   const assignmentByOrder = useMemo(
     () => new Map(assignments.map((a) => [a.request_id, a])),
@@ -98,7 +124,26 @@ export function DispatchMap({
       const assigned = assignmentByOrder.get(order.request_id);
       const unserved = unassignedByOrder.get(order.request_id);
 
-      const markerOptions: L.CircleMarkerOptions = unserved
+      const nearestKm = nearestVolunteerKm.get(order.request_id);
+      const isCoverageUnserved = showCoverage && Boolean(unserved) && !order.perishable;
+      const coverageFill =
+        nearestKm === undefined
+          ? "#a78bfa"
+          : nearestKm >= 80
+          ? "#5b21b6"
+          : nearestKm >= 40
+          ? "#8b5cf6"
+          : "#ddd6fe";
+
+      const markerOptions: L.CircleMarkerOptions = isCoverageUnserved
+        ? {
+            radius: isSelected ? 9 : 7,
+            color: isSelected ? "#0f172a" : "#4c1d95",
+            fillColor: coverageFill,
+            fillOpacity: isSelected ? 1 : 0.92,
+            weight: isSelected ? 3 : 2,
+          }
+        : unserved
         ? {
             radius: isSelected ? 8 : 5,
             color: isSelected ? "#0f172a" : "#dc2626",
@@ -111,7 +156,7 @@ export function DispatchMap({
             radius: isSelected ? 8 : order.perishable ? 5 : 4,
             color: isSelected ? "#0f172a" : order.perishable ? "#b45309" : "#1d4ed8",
             fillColor: order.perishable ? "#f59e0b" : "#3b82f6",
-            fillOpacity: isSelected ? 1 : 0.8,
+            fillOpacity: isSelected ? 1 : showCoverage ? 0.35 : 0.8,
             weight: isSelected ? 3 : 1,
           };
 
@@ -131,6 +176,7 @@ export function DispatchMap({
           `Type: ${order.perishable ? "Perishable" : "Non-perishable"} · Qty: ${order.quantity}<br/>` +
           `Window: ${windowText}<br/>` +
           `Status: ${statusText}<br/>` +
+          (nearestKm !== undefined ? `Nearest volunteer: ${nearestKm.toFixed(1)} km<br/>` : "") +
           `Urgency: ${order.urgency_score.toFixed(3)}`
       );
       marker.on("click", () => {
@@ -160,7 +206,15 @@ export function DispatchMap({
       map.fitBounds(bounds, { padding: [24, 24] });
       hasFittedBoundsRef.current = true;
     }
-  }, [orders, volunteers, assignmentByOrder, unassignedByOrder, selectedOrderId]);
+  }, [
+    orders,
+    volunteers,
+    assignmentByOrder,
+    unassignedByOrder,
+    selectedOrderId,
+    showCoverage,
+    nearestVolunteerKm,
+  ]);
 
   useEffect(() => {
     const linesLayer = linesLayerRef.current;
@@ -232,29 +286,55 @@ export function DispatchMap({
           </p>
         </div>
 
-        <button
-          id={switchId}
-          type="button"
-          role="switch"
-          aria-checked={showLines}
-          aria-label={`Show assignment lines (${assignments.length})`}
-          onClick={() => setShowLines((prev) => !prev)}
-          className="inline-flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
-        >
-          <span
-            aria-hidden="true"
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-              showLines ? "bg-blue-600" : "bg-slate-300"
-            }`}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            id={coverageSwitchId}
+            type="button"
+            role="switch"
+            aria-checked={showCoverage}
+            aria-label="Coverage overlay (unserved non-perishable distance)"
+            onClick={() => setShowCoverage((prev) => !prev)}
+            className="inline-flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
           >
             <span
-              className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
-                showLines ? "translate-x-4.5" : "translate-x-1"
+              aria-hidden="true"
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                showCoverage ? "bg-violet-700" : "bg-slate-300"
               }`}
-            />
-          </span>
-          <span>Show assignment lines ({assignments.length})</span>
-        </button>
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                  showCoverage ? "translate-x-4.5" : "translate-x-1"
+                }`}
+              />
+            </span>
+            <span>Coverage overlay</span>
+          </button>
+
+          <button
+            id={switchId}
+            type="button"
+            role="switch"
+            aria-checked={showLines}
+            aria-label={`Show assignment lines (${assignments.length})`}
+            onClick={() => setShowLines((prev) => !prev)}
+            className="inline-flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 hover:bg-slate-100"
+          >
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                showLines ? "bg-blue-600" : "bg-slate-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-3.5 w-3.5 rounded-full bg-white transition-transform ${
+                  showLines ? "translate-x-4.5" : "translate-x-1"
+                }`}
+              />
+            </span>
+            <span>Show assignment lines ({assignments.length})</span>
+          </button>
+        </div>
       </div>
 
       <div
@@ -285,6 +365,12 @@ export function DispatchMap({
           <span className="inline-block h-0.5 w-4 bg-slate-600" />
           Volunteer → Assigned Order
         </span>
+        {showCoverage && (
+          <span className="inline-flex items-center gap-1.5 font-medium text-violet-900">
+            <span className="inline-block h-3 w-3 rounded-full border-2 border-violet-900 bg-violet-600" />
+            Unserved Non-Perishable (&lt;40 / 40–80 / &ge;80 km to nearest volunteer)
+          </span>
+        )}
         {selectedOrderId !== null && (
           <span className="inline-flex items-center gap-1.5 font-medium text-red-700">
             <span className="inline-block h-0.5 w-4 bg-red-600" />

@@ -32,6 +32,7 @@ const POLICY_META: Record<string, { label: string; color: string }> = {
   priority_greedy: { label: "priority_greedy", color: "#009E73" },
   edf_basic: { label: "edf_basic", color: "#D55E00" },
   rounds_hungarian: { label: "rounds_hungarian", color: "#CC79A7" },
+  rounds_hungarian_soft: { label: "rounds_hungarian_soft", color: "#8B5CF6" },
   nearest_greedy: { label: "nearest_greedy", color: "#2B8A3E" },
   fifo: { label: "fifo", color: "#E69F00" },
   random: { label: "random", color: "#64748B" },

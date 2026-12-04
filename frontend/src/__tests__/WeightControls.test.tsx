@@ -4,6 +4,7 @@ import {
   DEFAULT_WEIGHTS,
   SOFT_TUNED_WEIGHTS,
   STRICT_BALANCED_WEIGHTS,
+  STRICT_SHORTEST_WEIGHTS,
   WeightControls,
 } from "../components/WeightControls";
 
@@ -22,6 +23,9 @@ describe("WeightControls", () => {
 
     const urgencySlider = screen.getByLabelText("Spoilage Urgency");
     expect(urgencySlider).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Shortest routes" }));
+    expect(onCommit).toHaveBeenCalledWith(STRICT_SHORTEST_WEIGHTS, "strict");
 
     fireEvent.click(screen.getByRole("button", { name: "Balanced criteria" }));
     expect(onCommit).toHaveBeenCalledWith(STRICT_BALANCED_WEIGHTS, "strict");

@@ -16,11 +16,12 @@ export function DashboardGuide() {
           <li>
             <strong>Strict vs. Balanced priority modes:</strong> <code>Strict</code> mode (default)
             attaches skip penalty <code>N_orders + 1</code> to perishables so no secondary-score
-            gain can sacrifice a savable perishable order, using zero-tuning default weights (
-            <em>Shortest routes</em>: 1.0 distance) or the optional <em>Balanced criteria</em>{" "}
-            preset (0.4375 distance, 0.3125 freshness, 0.25 capacity). Switch to{" "}
-            <code>Balanced</code> mode to explore the legacy urgency-weight trade-off (default
-            45% urgency, tuned strictly on separate tuning seeds 100–129).
+            gain can sacrifice a savable perishable order. Presets include{" "}
+            <em>Fresh &amp; short (default)</em> (0.90 distance / 0.10 freshness, selected on
+            tuning seeds 100–129 for &ge;95% of greedy freshness), <em>Shortest routes</em>{" "}
+            (1.0 distance), or <em>Balanced criteria</em> (0.4375 distance, 0.3125 freshness,
+            0.25 capacity). Switch to <code>Balanced</code> mode to explore the legacy
+            urgency-weight trade-off (default 45% urgency, tuned strictly on seeds 100–129).
           </li>
           <li>
             <strong>Live Single-Run KPIs vs. 30-Test-Seed Evaluation:</strong> The top cards report
