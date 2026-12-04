@@ -1,6 +1,6 @@
 # ServeBeforeSpoil Reproducible Results
 
-- **Git provenance:** `3b4d4ee` (commit `3b4d4ee`)
+- **Git provenance:** `0e7928c` (commit `0e7928c`)
 - **Default Scenario ID:** `dbd8c181607a` (`mode="simulated"`, `slot_minutes=30`, `use_end_location=True`)
 - **Default Solver Mode:** `priority_mode="strict"` (`perishable_skip_penalty = N_orders + 1`) with declared zero-tuning secondary weights `distance=1.0, freshness=0.0, capacity=0.0, urgency=0.0`.
 - **Seed Split:** `TEST_SEEDS = 42..71` (`30` held-out seeds) for all evaluation tables; disjoint `TUNING_SEEDS = 100..129` (`30` seeds) used only for the retained `slot_lsa_soft` comparison.
@@ -252,21 +252,21 @@ What each secondary criterion buys in strict mode (zero tuning; weight on criter
 ## 12. Synthetic Scalability (Jittered Replication, Strict Default Mode)
 | n_orders | n_volunteers | feasible_edges | served_orders | solve_time_ms | synthetic_replicated | simulated |
 | --- | --- | --- | --- | --- | --- | --- |
-| 500 | 50 | 82204 | 329 | 31.88 | False | True |
-| 1000 | 100 | 328852 | 656 | 170.76 | True | True |
-| 2000 | 200 | 1320848 | 1317 | 950.28 | True | True |
-| 5000 | 500 | 8289640 | 3281 | 12922.48 | True | True |
+| 500 | 50 | 82204 | 329 | 32.84 | False | True |
+| 1000 | 100 | 328852 | 656 | 171.76 | True | True |
+| 2000 | 200 | 1320848 | 1317 | 974.52 | True | True |
+| 5000 | 500 | 8289640 | 3281 | 12930.83 | True | True |
 
 ## 13. Observed Runtime Breakdown
 | Stage | Duration_ms |
 | --- | --- |
-| Cleaning pipeline (500 orders, 50 volunteers) | 22.68 |
-| Retained soft-mode tuning (9 x 30 TUNING_SEEDS) | 10346.84 |
-| Exact slot_lsa_strict solve (N=500, V=50) | 32.48 |
-| Order explanation (3 counterfactual re-solves) | 44.47 |
-| Full 30-seed test evaluation suite | 105194.64 |
-| Tableau CSV export (8 CSVs) | 59.35 |
-| Scalability N=5000 (synthetic strict) | 12922.48 |
+| Cleaning pipeline (500 orders, 50 volunteers) | 15.81 |
+| Retained soft-mode tuning (9 x 30 TUNING_SEEDS) | 10384.37 |
+| Exact slot_lsa_strict solve (N=500, V=50) | 32.55 |
+| Order explanation (3 counterfactual re-solves) | 44.41 |
+| Full 30-seed test evaluation suite | 105508.39 |
+| Tableau CSV export (8 CSVs) | 60.63 |
+| Scalability N=5000 (synthetic strict) | 12930.83 |
 
 ---
 
