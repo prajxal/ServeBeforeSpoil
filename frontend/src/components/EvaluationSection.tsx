@@ -26,8 +26,8 @@ interface EvaluationSectionProps {
 }
 
 const POLICY_META: Record<string, { label: string; color: string }> = {
-  slot_lsa_strict: { label: "slot_lsa_strict (Default)", color: "#0072B2" },
-  slot_lsa_soft: { label: "slot_lsa_soft (Urg 0.45)", color: "#56B4E9" },
+  slot_lsa_strict: { label: "slot_lsa_strict", color: "#0072B2" },
+  slot_lsa_soft: { label: "slot_lsa_soft", color: "#56B4E9" },
   slot_lsa_untuned: { label: "slot_lsa_untuned", color: "#94A3B8" },
   priority_greedy: { label: "priority_greedy", color: "#009E73" },
   edf_basic: { label: "edf_basic", color: "#D55E00" },
@@ -165,16 +165,16 @@ export function EvaluationSection({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={baselineChartData}
-                margin={{ top: 10, right: 16, left: 8, bottom: 28 }}
+                margin={{ top: 10, right: 16, left: 26, bottom: 36 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis
                   dataKey="policy"
                   tick={{ fontSize: 10, fill: "#334155" }}
                   interval={0}
-                  angle={-15}
+                  angle={-22}
                   textAnchor="end"
-                  height={46}
+                  height={54}
                 />
                 <YAxis tick={{ fontSize: 11, fill: "#334155" }} />
                 <Tooltip />
@@ -216,7 +216,7 @@ export function EvaluationSection({
                   type="number"
                   dataKey="km"
                   name="Mean Volunteer km"
-                  domain={["auto", "auto"]}
+                  domain={[55, "auto"]}
                   tick={{ fontSize: 11, fill: "#334155" }}
                   label={{
                     value: "Mean Volunteer km",
@@ -316,7 +316,7 @@ export function EvaluationSection({
               />
               <YAxis tick={{ fontSize: 11, fill: "#334155" }} />
               <Tooltip />
-              <Legend verticalAlign="top" height={32} />
+              <Legend verticalAlign="top" height={48} wrapperStyle={{ fontSize: 11 }} />
               {Object.entries(POLICY_META).map(([policy, meta]) => (
                 <Line
                   key={policy}
