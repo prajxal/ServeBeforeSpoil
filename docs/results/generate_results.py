@@ -428,7 +428,7 @@ def _plot_figures(
             xy_off = (
                 (6, -11)
                 if pt["urgency_weight"] == 0.0
-                else ((-34, -2) if pt["urgency_weight"] == 0.3 else (-10, 6))
+                else ((10, 2) if pt["urgency_weight"] == 0.3 else (-10, 6))
             )
             ax.annotate(
                 f"w_u={pt['urgency_weight']:.1f}",
@@ -441,16 +441,16 @@ def _plot_figures(
 
     offsets = {
         "slot_lsa_strict": (-14, -18),
-        "slot_lsa_strict_balanced": (22, 22),
-        "slot_lsa_soft": (16, 10),
+        "slot_lsa_strict_balanced": (24, 22),
+        "slot_lsa_soft": (22, 10),
         "slot_lsa_untuned": (8, 4),
-        "priority_greedy": (-58, 28),
+        "priority_greedy": (-20, 26),
         "edf_basic": (8, 5),
-        "rounds_hungarian": (24, 10),
-        "nearest_greedy": (8, 4),
+        "rounds_hungarian": (14, 16),
+        "nearest_greedy": (12, -8),
         "fifo": (-28, -12),
         "random": (-36, 6),
-        "pure_distance_optimum": (-40, 26),
+        "pure_distance_optimum": (8, -18),
     }
     arrow_methods = {
         "slot_lsa_strict",

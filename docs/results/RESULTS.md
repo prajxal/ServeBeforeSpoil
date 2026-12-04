@@ -1,9 +1,9 @@
 # ServeBeforeSpoil Reproducible Results
 
-- **Git provenance:** `7a7466e` (commit `7a7466e`)
+- **Git provenance:** `3b4d4ee` (commit `3b4d4ee`)
 - **Default Scenario ID:** `dbd8c181607a` (`mode="simulated"`, `slot_minutes=30`, `use_end_location=True`)
-- **Seed Split:** Disjoint `TUNING_SEEDS = 100..129` (`30` seeds) for weight selection; `TEST_SEEDS = 42..71` (`30` held-out seeds) for evaluation.
-- **Tuned `DEFAULT_WEIGHTS`:** `distance=0.2406`, `freshness=0.1719`, `capacity=0.1375`, `urgency=0.45`
+- **Default Solver Mode:** `priority_mode="strict"` (`perishable_skip_penalty = N_orders + 1`) with declared zero-tuning secondary weights `distance=1.0, freshness=0.0, capacity=0.0, urgency=0.0`.
+- **Seed Split:** `TEST_SEEDS = 42..71` (`30` held-out seeds) for all evaluation tables; disjoint `TUNING_SEEDS = 100..129` (`30` seeds) used only for the retained `slot_lsa_soft` comparison.
 - **Provenance:** Every deterministic scalar cited here is stored in `docs/results/numbers.json` with experiment name, seeds, `scenario_id`, `git_commit`, and `git_describe`.
 
 ---
@@ -17,21 +17,23 @@
 | Volunteers (Total) | 50 | 3 shift patterns: 08-12, 11-15, 14-18 | Real |
 | Available 30m Volunteer-Slots | 332 | Across 16 discrete slots (09:00-17:00) | Real shifts / Slot grid |
 
-## 2. Scenario Configuration & Seed Split
+## 2. Scenario Configuration, Modes & Seed Split
 | Parameter | Value | Provenance |
 | --- | --- | --- |
 | mode | simulated | Simulated |
-| tuning_seeds | 100..129 (30 disjoint seeds) | Simulated |
 | test_seeds | 42..71 (30 held-out seeds) | Simulated |
+| tuning_seeds | 100..129 (retained soft-mode only) | Simulated |
 | day_window | 09:00-17:00 (30m slots) | Real / Config |
 | ready_window | 09:00-15:00 (15m step) | Simulated |
 | shelf_life_choices_min | 90, 120, 180, 240 (probs 0.25, 0.35, 0.25, 0.15) | Simulated |
 | use_end_location | True | Config |
-| untuned_weights | D=0.35, F=0.25, C=0.20, U=0.20 | Config (slot_lsa_untuned) |
-| tuned_default_weights | D=0.2406, F=0.1719, C=0.1375, U=0.45 | Tuned on TUNING_SEEDS |
+| strict_default_weights | D=1.0, F=0.0, C=0.0, U=0.0 (penalty=N+1) | Declared (zero tuning) |
+| strict_balanced_weights | D=0.4375, F=0.3125, C=0.25, U=0.0 (penalty=N+1) | Declared (zero tuning) |
+| soft_tuned_weights | D=0.2406, F=0.1719, C=0.1375, U=0.45 (penalty=0) | Retained Step 7 tuning |
+| untuned_weights | D=0.35, F=0.25, C=0.20, U=0.20 (penalty=0) | Config (slot_lsa_untuned) |
 
-## 3. Urgency Weight Tuning on `TUNING_SEEDS` (`100..129`)
-Selection rule fixed before running on test seeds: choose minimum mean `perishable_spoiled_count`, then among candidates within `0.5` spoiled of that minimum, pick the lowest `mean_volunteer_km`.
+## 3. Retained Balanced-Mode Urgency Tuning on `TUNING_SEEDS` (`100..129`)
+The Step 7 soft-mode hyperparameter selection is retained strictly for transparency alongside the zero-tuning strict default.
 
 | Urgency Weight | Weights (D/F/C/U) | Spoiled | Perish Saved % | Vol km | Freshness | Selected |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -46,120 +48,167 @@ Selection rule fixed before running on test seeds: choose minimum mean `perishab
 | 0.60 | 0.1750/0.1250/0.1000/0.60 | 0.00 +/- 0.00 | 100.00 +/- 0.00 | 72.50 +/- 0.47 | 0.941 +/- 0.003 |  |
 
 ## 4. Test-Seed Comparison (`TEST_SEEDS = 42..71`, Mean +/- 95% Student's *t* CI)
-**Omitted invariant KPIs note:** `served_pct` (`65.80 +/- 0.22%`), `slot_utilisation` (`0.991 +/- 0.003`), and `load_gini` (`0.0743 +/- 0.0031`) are identical across every full-day policy by construction because demand (`500` orders) far exceeds post-09:30 volunteer capacity (`332` fixed slots across `50` volunteers), saturating all shifts after the first slot. The feasibility upper bound `perishable_upper_bound` shows at most `89.00 +/- 0.00` of `89` perishables (`100.00%`) can be served under slot/shift/capacity feasibility.
+**Omitted invariant KPIs note:** `served_pct` (`65.80 +/- 0.22%`), `slot_utilisation` (`0.991 +/- 0.003`), and `load_gini` (`0.0743 +/- 0.0031`) are identical across full-day policies due to post-09:30 supply saturation. `perishable_upper_bound` shows at most `89.00 +/- 0.00` of `89` perishables (`100.00%`) are feasibly savable.
 
-Why `edf_basic` matches `fifo` distance (`~100 km/vol`): all `411` non-perishable orders share `spoil_deadline = 17:00`, so breaking equal-deadline ties by `(ready_time, request_id)` dispatches non-perishables in an order uncorrelated with distance; `priority_greedy` fixes this by dispatching remaining non-perishables with global nearest-pair greedy.
+- **Price of priority** (`km(slot_lsa_strict) - km(pure_distance_optimum)`): **`+2.86 +/- 0.11 km/vol`** (`+4.80%` above distance floor).
+- **Heuristic gap** (`km(priority_greedy) - km(slot_lsa_strict)`): **`+5.28 +/- 0.22 km/vol`** (**`7.77%`** reduction vs. `priority_greedy`).
 
-| Method | Perish Saved % | Pct of Bound % | Spoiled | Freshness | Wait P (m) | Wait NP (m) | Vol km |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| slot_lsa | 99.55 +/- 0.26 | 99.55 +/- 0.26 | 0.40 +/- 0.23 | 0.943 +/- 0.003 | 7.4 +/- 0.3 | 49.8 +/- 2.0 | 72.76 +/- 0.52 |
-| slot_lsa_untuned | 79.81 +/- 0.99 | 79.81 +/- 0.99 | 17.97 +/- 0.89 | 0.950 +/- 0.003 | 6.4 +/- 0.3 | 48.2 +/- 1.9 | 70.45 +/- 0.51 |
-| priority_greedy | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 0.00 +/- 0.00 | 0.944 +/- 0.003 | 7.1 +/- 0.3 | 59.3 +/- 1.9 | 67.86 +/- 0.60 |
-| edf_basic | 89.29 +/- 1.18 | 89.29 +/- 1.18 | 9.53 +/- 1.05 | 0.942 +/- 0.003 | 7.3 +/- 0.4 | 104.1 +/- 2.9 | 100.40 +/- 0.86 |
-| rounds_hungarian | 98.39 +/- 0.50 | 98.39 +/- 0.50 | 1.43 +/- 0.45 | 0.944 +/- 0.003 | 7.1 +/- 0.3 | 45.1 +/- 1.9 | 76.35 +/- 0.45 |
-| nearest_greedy | 52.88 +/- 1.80 | 52.88 +/- 1.80 | 41.93 +/- 1.60 | 0.835 +/- 0.009 | 24.2 +/- 1.6 | 49.3 +/- 1.7 | 62.53 +/- 0.63 |
-| fifo | 51.91 +/- 1.18 | 51.91 +/- 1.18 | 42.80 +/- 1.05 | 0.846 +/- 0.010 | 22.0 +/- 1.7 | 32.7 +/- 1.2 | 100.49 +/- 0.73 |
-| random | 54.98 +/- 1.84 | 54.98 +/- 1.84 | 40.07 +/- 1.64 | 0.753 +/- 0.012 | 36.1 +/- 2.1 | 62.5 +/- 1.8 | 156.54 +/- 0.94 |
-| lexi_reference | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 0.00 +/- 0.00 | 0.943 +/- 0.003 | 7.4 +/- 0.3 | 49.7 +/- 2.0 | 72.88 +/- 0.50 |
-| perishable_upper_bound | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 0.00 +/- 0.00 | N/A | N/A | N/A | N/A |
+| Method | Perish Saved % | Pct of Bound % | Spoiled | Freshness | Cap Util | Wait P (m) | Wait NP (m) | Vol km |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| slot_lsa_strict | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 0.00 +/- 0.00 | 0.752 +/- 0.010 | 0.561 +/- 0.002 | 34.6 +/- 1.5 | 54.8 +/- 2.1 | 62.58 +/- 0.48 |
+| slot_lsa_strict_balanced | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 0.00 +/- 0.00 | 0.943 +/- 0.003 | 0.675 +/- 0.002 | 7.4 +/- 0.3 | 49.7 +/- 2.0 | 72.88 +/- 0.50 |
+| slot_lsa_soft | 99.55 +/- 0.26 | 99.55 +/- 0.26 | 0.40 +/- 0.23 | 0.943 +/- 0.003 | 0.675 +/- 0.002 | 7.4 +/- 0.3 | 49.8 +/- 2.0 | 72.76 +/- 0.52 |
+| slot_lsa_untuned | 79.81 +/- 0.99 | 79.81 +/- 0.99 | 17.97 +/- 0.89 | 0.950 +/- 0.003 | 0.684 +/- 0.002 | 6.4 +/- 0.3 | 48.2 +/- 1.9 | 70.45 +/- 0.51 |
+| priority_greedy | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 0.00 +/- 0.00 | 0.944 +/- 0.003 | 0.558 +/- 0.002 | 7.1 +/- 0.3 | 59.3 +/- 1.9 | 67.86 +/- 0.60 |
+| edf_basic | 89.29 +/- 1.18 | 89.29 +/- 1.18 | 9.53 +/- 1.05 | 0.942 +/- 0.003 | 0.562 +/- 0.003 | 7.3 +/- 0.4 | 104.1 +/- 2.9 | 100.40 +/- 0.86 |
+| rounds_hungarian | 53.18 +/- 1.60 | 53.18 +/- 1.60 | 41.67 +/- 1.42 | 0.840 +/- 0.012 | 0.562 +/- 0.002 | 23.1 +/- 2.0 | 49.5 +/- 1.5 | 61.37 +/- 0.51 |
+| nearest_greedy | 52.88 +/- 1.80 | 52.88 +/- 1.80 | 41.93 +/- 1.60 | 0.835 +/- 0.009 | 0.562 +/- 0.002 | 24.2 +/- 1.6 | 49.3 +/- 1.7 | 62.53 +/- 0.63 |
+| fifo | 51.91 +/- 1.18 | 51.91 +/- 1.18 | 42.80 +/- 1.05 | 0.846 +/- 0.010 | 0.575 +/- 0.002 | 22.0 +/- 1.7 | 32.7 +/- 1.2 | 100.49 +/- 0.73 |
+| random | 54.98 +/- 1.84 | 54.98 +/- 1.84 | 40.07 +/- 1.64 | 0.753 +/- 0.012 | 0.565 +/- 0.002 | 36.1 +/- 2.1 | 62.5 +/- 1.8 | 156.54 +/- 0.94 |
+| pure_distance_optimum | 59.89 +/- 1.06 | 59.89 +/- 1.06 | 35.70 +/- 0.94 | 0.797 +/- 0.013 | 0.563 +/- 0.003 | 28.6 +/- 2.0 | 55.1 +/- 1.9 | 59.72 +/- 0.51 |
+| perishable_upper_bound | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 0.00 +/- 0.00 | N/A | N/A | N/A | N/A | N/A |
 
 ## 5. Per-Seed Win Counts & Paired Mean Differences (`TEST_SEEDS = 42..71`)
 | Comparison | Metric | Wins | Ties | Losses | Paired Diff +/- 95% CI |
 | --- | --- | --- | --- | --- | --- |
-| slot_lsa vs priority_greedy | Spoiled Count | 0 of 30 | 20 | 10 | +0.400 +/- 0.232 |
-| slot_lsa vs priority_greedy | Mean Vol km | 0 of 30 | 0 | 30 | +4.898 +/- 0.264 |
-| slot_lsa vs priority_greedy | Perishables Saved % | 0 of 30 | 20 | 10 | -0.449 +/- 0.261 |
-| slot_lsa vs priority_greedy | Freshness | 2 of 30 | 7 | 21 | -0.002 +/- 0.001 |
-| slot_lsa vs edf_basic | Spoiled Count | 30 of 30 | 0 | 0 | -9.133 +/- 1.022 |
-| slot_lsa vs edf_basic | Mean Vol km | 30 of 30 | 0 | 0 | -27.649 +/- 0.864 |
-| slot_lsa vs edf_basic | Perishables Saved % | 30 of 30 | 0 | 0 | +10.264 +/- 1.148 |
-| slot_lsa vs edf_basic | Freshness | 18 of 30 | 0 | 12 | +0.001 +/- 0.001 |
-| slot_lsa vs slot_lsa_untuned | Spoiled Count | 30 of 30 | 0 | 0 | -17.567 +/- 0.886 |
-| slot_lsa vs slot_lsa_untuned | Mean Vol km | 0 of 30 | 0 | 30 | +2.308 +/- 0.220 |
-| slot_lsa vs slot_lsa_untuned | Perishables Saved % | 30 of 30 | 0 | 0 | +19.738 +/- 0.996 |
-| slot_lsa vs slot_lsa_untuned | Freshness | 0 of 30 | 0 | 30 | -0.007 +/- 0.001 |
-| slot_lsa vs rounds_hungarian | Spoiled Count | 19 of 30 | 11 | 0 | -1.033 +/- 0.422 |
-| slot_lsa vs rounds_hungarian | Mean Vol km | 30 of 30 | 0 | 0 | -3.592 +/- 0.304 |
-| slot_lsa vs rounds_hungarian | Perishables Saved % | 19 of 30 | 11 | 0 | +1.161 +/- 0.474 |
-| slot_lsa vs rounds_hungarian | Freshness | 4 of 30 | 6 | 20 | -0.001 +/- 0.001 |
+| slot_lsa_strict vs priority_greedy | Spoiled Count | 0 of 30 | 30 | 0 | +0.000 +/- 0.000 |
+| slot_lsa_strict vs priority_greedy | Mean Vol km | 30 of 30 | 0 | 0 | -5.277 +/- 0.217 |
+| slot_lsa_strict vs priority_greedy | Perishables Saved % | 0 of 30 | 30 | 0 | +0.000 +/- 0.000 |
+| slot_lsa_strict vs priority_greedy | Freshness | 0 of 30 | 0 | 30 | -0.192 +/- 0.011 |
+| slot_lsa_strict vs edf_basic | Spoiled Count | 30 of 30 | 0 | 0 | -9.533 +/- 1.050 |
+| slot_lsa_strict vs edf_basic | Mean Vol km | 30 of 30 | 0 | 0 | -37.824 +/- 0.820 |
+| slot_lsa_strict vs edf_basic | Perishables Saved % | 30 of 30 | 0 | 0 | +10.713 +/- 1.180 |
+| slot_lsa_strict vs edf_basic | Freshness | 0 of 30 | 0 | 30 | -0.190 +/- 0.011 |
+| slot_lsa_strict vs rounds_hungarian | Spoiled Count | 30 of 30 | 0 | 0 | -41.667 +/- 1.422 |
+| slot_lsa_strict vs rounds_hungarian | Mean Vol km | 0 of 30 | 0 | 30 | +1.215 +/- 0.131 |
+| slot_lsa_strict vs rounds_hungarian | Perishables Saved % | 30 of 30 | 0 | 0 | +46.816 +/- 1.598 |
+| slot_lsa_strict vs rounds_hungarian | Freshness | 0 of 30 | 0 | 30 | -0.088 +/- 0.014 |
+| slot_lsa_strict vs slot_lsa_soft | Spoiled Count | 10 of 30 | 20 | 0 | -0.400 +/- 0.232 |
+| slot_lsa_strict vs slot_lsa_soft | Mean Vol km | 30 of 30 | 0 | 0 | -10.175 +/- 0.238 |
+| slot_lsa_strict vs slot_lsa_soft | Perishables Saved % | 10 of 30 | 20 | 0 | +0.449 +/- 0.261 |
+| slot_lsa_strict vs slot_lsa_soft | Freshness | 0 of 30 | 0 | 30 | -0.191 +/- 0.011 |
 
-## 6. Supply Sensitivity Across Slot Durations (`15m..60m`, `TEST_SEEDS = 42..71`, Fixed Tuned Weights)
+## 6. Strict-Mode Secondary Criteria Sensitivity (`TEST_SEEDS = 42..71`)
+What each secondary criterion buys in strict mode (zero tuning; weight on criterion with remainder on `distance`):
+
+| Criterion | Criterion Weight | Distance Weight | Vol km | Total km | Spoiled | Freshness | Cap Util | +Delta Vol km | +Delta Benefit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| freshness | 0.0 | 1.0 | 62.58 +/- 0.48 | 3129.0 +/- 23.9 | 0.00 +/- 0.00 | 0.752 +/- 0.010 | 0.561 +/- 0.002 | +0.00 | +0.000 |
+| freshness | 0.1 | 0.9 | 62.82 +/- 0.47 | 3140.8 +/- 23.8 | 0.00 +/- 0.00 | 0.905 +/- 0.004 | 0.561 +/- 0.002 | +0.24 | +0.152 |
+| freshness | 0.2 | 0.8 | 63.19 +/- 0.47 | 3159.7 +/- 23.4 | 0.00 +/- 0.00 | 0.927 +/- 0.004 | 0.560 +/- 0.002 | +0.61 | +0.175 |
+| freshness | 0.3 | 0.7 | 63.57 +/- 0.48 | 3178.4 +/- 24.2 | 0.00 +/- 0.00 | 0.938 +/- 0.003 | 0.560 +/- 0.002 | +0.99 | +0.186 |
+| freshness | 0.4 | 0.6 | 63.77 +/- 0.49 | 3188.4 +/- 24.7 | 0.00 +/- 0.00 | 0.942 +/- 0.003 | 0.560 +/- 0.002 | +1.19 | +0.190 |
+| capacity | 0.0 | 1.0 | 62.58 +/- 0.48 | 3129.0 +/- 23.9 | 0.00 +/- 0.00 | 0.752 +/- 0.010 | 0.561 +/- 0.002 | +0.00 | +0.000 |
+| capacity | 0.1 | 0.9 | 63.35 +/- 0.47 | 3167.3 +/- 23.4 | 0.00 +/- 0.00 | 0.761 +/- 0.011 | 0.598 +/- 0.003 | +0.77 | +0.037 |
+| capacity | 0.2 | 0.8 | 65.70 +/- 0.43 | 3285.1 +/- 21.5 | 0.00 +/- 0.00 | 0.771 +/- 0.010 | 0.633 +/- 0.003 | +3.12 | +0.071 |
+| capacity | 0.3 | 0.7 | 69.43 +/- 0.43 | 3471.5 +/- 21.6 | 0.00 +/- 0.00 | 0.774 +/- 0.009 | 0.662 +/- 0.002 | +6.85 | +0.101 |
+| capacity | 0.4 | 0.6 | 73.05 +/- 0.54 | 3652.6 +/- 26.8 | 0.00 +/- 0.00 | 0.780 +/- 0.009 | 0.680 +/- 0.002 | +10.47 | +0.119 |
+
+## 7. Supply Sensitivity Across Slot Durations (`15m..60m`, `TEST_SEEDS = 42..71`, Fixed Mode & Weights)
 | Slot (m) | Avail Slots | Method | Served % | Perish Saved % | Pct of Bound % | Spoiled | Vol km |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 15 | 664 | slot_lsa | 100.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 108.51 +/- 0.51 |
-| 15 | 664 | slot_lsa_untuned | 100.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 108.51 +/- 0.51 |
-| 15 | 664 | priority_greedy | 100.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 127.98 +/- 0.83 |
-| 15 | 664 | edf_basic | 100.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 144.80 +/- 0.87 |
-| 15 | 664 | rounds_hungarian | 100.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 126.59 +/- 0.42 |
-| 15 | 664 | nearest_greedy | 99.75 | 98.58 +/- 0.57 | 98.58 | 1.27 +/- 0.51 | 126.87 +/- 0.82 |
-| 15 | 664 | fifo | 99.66 | 98.09 +/- 0.63 | 98.09 | 1.70 +/- 0.56 | 144.50 +/- 0.76 |
-| 15 | 664 | random | 99.95 | 99.70 +/- 0.22 | 99.70 | 0.27 +/- 0.19 | 238.23 +/- 0.90 |
-| 15 | 664 | lexi_reference | 100.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 108.51 +/- 0.51 |
+| 15 | 664 | slot_lsa_strict | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 100.99 +/- 0.50 |
+| 15 | 664 | slot_lsa_strict_balanced | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 108.51 +/- 0.51 |
+| 15 | 664 | slot_lsa_soft | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 108.51 +/- 0.51 |
+| 15 | 664 | slot_lsa_untuned | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 108.51 +/- 0.51 |
+| 15 | 664 | priority_greedy | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 127.98 +/- 0.83 |
+| 15 | 664 | edf_basic | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 144.80 +/- 0.87 |
+| 15 | 664 | rounds_hungarian | 99.75 +/- 0.10 | 98.58 +/- 0.56 | 98.58 | 1.27 +/- 0.50 | 121.00 +/- 0.59 |
+| 15 | 664 | nearest_greedy | 99.75 +/- 0.10 | 98.58 +/- 0.57 | 98.58 | 1.27 +/- 0.51 | 126.87 +/- 0.82 |
+| 15 | 664 | fifo | 99.66 +/- 0.11 | 98.09 +/- 0.63 | 98.09 | 1.70 +/- 0.56 | 144.50 +/- 0.76 |
+| 15 | 664 | random | 99.95 +/- 0.04 | 99.70 +/- 0.22 | 99.70 | 0.27 +/- 0.19 | 238.23 +/- 0.90 |
+| 15 | 664 | pure_distance_optimum | 100.00 +/- 0.00 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 100.99 +/- 0.50 |
 | 15 | 664 | perishable_upper_bound | N/A | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | N/A |
-| 20 | 498 | slot_lsa | 94.39 | 99.96 +/- 0.08 | 99.96 | 0.03 +/- 0.07 | 107.97 +/- 1.65 |
-| 20 | 498 | slot_lsa_untuned | 94.39 | 97.90 +/- 0.60 | 97.90 | 1.87 +/- 0.53 | 107.68 +/- 1.71 |
-| 20 | 498 | priority_greedy | 94.39 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 113.57 +/- 2.03 |
-| 20 | 498 | edf_basic | 94.39 | 96.44 +/- 0.95 | 96.44 | 3.17 +/- 0.85 | 142.88 +/- 2.00 |
-| 20 | 498 | rounds_hungarian | 94.39 | 99.51 +/- 0.21 | 99.51 | 0.43 +/- 0.19 | 116.19 +/- 1.69 |
-| 20 | 498 | nearest_greedy | 94.17 | 84.79 +/- 1.23 | 84.79 | 13.53 +/- 1.09 | 111.92 +/- 2.07 |
-| 20 | 498 | fifo | 94.21 | 84.91 +/- 1.68 | 84.91 | 13.43 +/- 1.49 | 142.93 +/- 1.59 |
-| 20 | 498 | random | 94.31 | 87.87 +/- 1.60 | 87.87 | 10.80 +/- 1.42 | 225.59 +/- 2.28 |
-| 20 | 498 | lexi_reference | 94.39 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 107.98 +/- 1.65 |
+| 20 | 498 | slot_lsa_strict | 94.39 +/- 0.97 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 102.41 +/- 1.90 |
+| 20 | 498 | slot_lsa_strict_balanced | 94.39 +/- 0.97 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 107.98 +/- 1.65 |
+| 20 | 498 | slot_lsa_soft | 94.39 +/- 0.97 | 99.96 +/- 0.08 | 99.96 | 0.03 +/- 0.07 | 107.97 +/- 1.65 |
+| 20 | 498 | slot_lsa_untuned | 94.39 +/- 0.97 | 97.90 +/- 0.60 | 97.90 | 1.87 +/- 0.53 | 107.68 +/- 1.71 |
+| 20 | 498 | priority_greedy | 94.39 +/- 0.97 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 113.57 +/- 2.03 |
+| 20 | 498 | edf_basic | 94.39 +/- 0.97 | 96.44 +/- 0.95 | 96.44 | 3.17 +/- 0.85 | 142.88 +/- 2.00 |
+| 20 | 498 | rounds_hungarian | 94.15 +/- 0.87 | 84.98 +/- 1.27 | 84.98 | 13.37 +/- 1.13 | 108.36 +/- 1.84 |
+| 20 | 498 | nearest_greedy | 94.17 +/- 0.87 | 84.79 +/- 1.23 | 84.79 | 13.53 +/- 1.09 | 111.92 +/- 2.07 |
+| 20 | 498 | fifo | 94.21 +/- 0.88 | 84.91 +/- 1.68 | 84.91 | 13.43 +/- 1.49 | 142.93 +/- 1.59 |
+| 20 | 498 | random | 94.31 +/- 0.94 | 87.87 +/- 1.60 | 87.87 | 10.80 +/- 1.42 | 225.59 +/- 2.28 |
+| 20 | 498 | pure_distance_optimum | 94.39 +/- 0.97 | 92.58 +/- 1.27 | 92.58 | 6.60 +/- 1.13 | 102.00 +/- 1.96 |
 | 20 | 498 | perishable_upper_bound | N/A | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | N/A |
-| 30 | 332 | slot_lsa | 65.80 | 99.55 +/- 0.26 | 99.55 | 0.40 +/- 0.23 | 72.76 +/- 0.52 |
-| 30 | 332 | slot_lsa_untuned | 65.80 | 79.81 +/- 0.99 | 79.81 | 17.97 +/- 0.89 | 70.45 +/- 0.51 |
-| 30 | 332 | priority_greedy | 65.80 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 67.86 +/- 0.60 |
-| 30 | 332 | edf_basic | 65.80 | 89.29 +/- 1.18 | 89.29 | 9.53 +/- 1.05 | 100.40 +/- 0.86 |
-| 30 | 332 | rounds_hungarian | 65.80 | 98.39 +/- 0.50 | 98.39 | 1.43 +/- 0.45 | 76.35 +/- 0.45 |
-| 30 | 332 | nearest_greedy | 65.80 | 52.88 +/- 1.80 | 52.88 | 41.93 +/- 1.60 | 62.53 +/- 0.63 |
-| 30 | 332 | fifo | 65.80 | 51.91 +/- 1.18 | 51.91 | 42.80 +/- 1.05 | 100.49 +/- 0.73 |
-| 30 | 332 | random | 65.80 | 54.98 +/- 1.84 | 54.98 | 40.07 +/- 1.64 | 156.54 +/- 0.94 |
-| 30 | 332 | lexi_reference | 65.80 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 72.88 +/- 0.50 |
+| 30 | 332 | slot_lsa_strict | 65.80 +/- 0.22 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 62.58 +/- 0.48 |
+| 30 | 332 | slot_lsa_strict_balanced | 65.80 +/- 0.22 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 72.88 +/- 0.50 |
+| 30 | 332 | slot_lsa_soft | 65.80 +/- 0.22 | 99.55 +/- 0.26 | 99.55 | 0.40 +/- 0.23 | 72.76 +/- 0.52 |
+| 30 | 332 | slot_lsa_untuned | 65.80 +/- 0.22 | 79.81 +/- 0.99 | 79.81 | 17.97 +/- 0.89 | 70.45 +/- 0.51 |
+| 30 | 332 | priority_greedy | 65.80 +/- 0.22 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 67.86 +/- 0.60 |
+| 30 | 332 | edf_basic | 65.80 +/- 0.22 | 89.29 +/- 1.18 | 89.29 | 9.53 +/- 1.05 | 100.40 +/- 0.86 |
+| 30 | 332 | rounds_hungarian | 65.80 +/- 0.22 | 53.18 +/- 1.60 | 53.18 | 41.67 +/- 1.42 | 61.37 +/- 0.51 |
+| 30 | 332 | nearest_greedy | 65.80 +/- 0.22 | 52.88 +/- 1.80 | 52.88 | 41.93 +/- 1.60 | 62.53 +/- 0.63 |
+| 30 | 332 | fifo | 65.80 +/- 0.22 | 51.91 +/- 1.18 | 51.91 | 42.80 +/- 1.05 | 100.49 +/- 0.73 |
+| 30 | 332 | random | 65.80 +/- 0.22 | 54.98 +/- 1.84 | 54.98 | 40.07 +/- 1.64 | 156.54 +/- 0.94 |
+| 30 | 332 | pure_distance_optimum | 65.80 +/- 0.22 | 59.89 +/- 1.06 | 59.89 | 35.70 +/- 0.94 | 59.72 +/- 0.51 |
 | 30 | 332 | perishable_upper_bound | N/A | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | N/A |
-| 45 | 204 | slot_lsa | 40.21 | 94.94 +/- 0.75 | 94.94 | 4.50 +/- 0.66 | 44.99 +/- 0.39 |
-| 45 | 204 | slot_lsa_untuned | 40.21 | 51.54 +/- 1.21 | 51.54 | 43.13 +/- 1.08 | 41.49 +/- 0.39 |
-| 45 | 204 | priority_greedy | 40.21 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 43.76 +/- 0.52 |
-| 45 | 204 | edf_basic | 40.21 | 89.25 +/- 1.19 | 89.25 | 9.57 +/- 1.06 | 61.53 +/- 0.52 |
-| 45 | 204 | rounds_hungarian | 40.21 | 93.11 +/- 0.67 | 93.11 | 6.13 +/- 0.59 | 45.72 +/- 0.41 |
-| 45 | 204 | nearest_greedy | 40.21 | 29.36 +/- 1.36 | 29.36 | 62.87 +/- 1.21 | 33.88 +/- 0.43 |
-| 45 | 204 | fifo | 40.21 | 26.29 +/- 1.17 | 26.29 | 65.60 +/- 1.04 | 61.85 +/- 0.48 |
-| 45 | 204 | random | 40.21 | 30.00 +/- 1.74 | 30.00 | 62.30 +/- 1.55 | 95.53 +/- 0.83 |
-| 45 | 204 | lexi_reference | 40.21 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 45.84 +/- 0.38 |
+| 45 | 204 | slot_lsa_strict | 40.21 +/- 0.22 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 39.16 +/- 0.35 |
+| 45 | 204 | slot_lsa_strict_balanced | 40.21 +/- 0.22 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 45.84 +/- 0.38 |
+| 45 | 204 | slot_lsa_soft | 40.21 +/- 0.22 | 94.94 +/- 0.75 | 94.94 | 4.50 +/- 0.66 | 44.99 +/- 0.39 |
+| 45 | 204 | slot_lsa_untuned | 40.21 +/- 0.22 | 51.54 +/- 1.21 | 51.54 | 43.13 +/- 1.08 | 41.49 +/- 0.39 |
+| 45 | 204 | priority_greedy | 40.21 +/- 0.22 | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 43.76 +/- 0.52 |
+| 45 | 204 | edf_basic | 40.21 +/- 0.22 | 89.25 +/- 1.19 | 89.25 | 9.57 +/- 1.06 | 61.53 +/- 0.52 |
+| 45 | 204 | rounds_hungarian | 40.21 +/- 0.22 | 29.70 +/- 1.38 | 29.70 | 62.57 +/- 1.23 | 33.30 +/- 0.36 |
+| 45 | 204 | nearest_greedy | 40.21 +/- 0.22 | 29.36 +/- 1.36 | 29.36 | 62.87 +/- 1.21 | 33.88 +/- 0.43 |
+| 45 | 204 | fifo | 40.21 +/- 0.22 | 26.29 +/- 1.17 | 26.29 | 65.60 +/- 1.04 | 61.85 +/- 0.48 |
+| 45 | 204 | random | 40.21 +/- 0.22 | 30.00 +/- 1.74 | 30.00 | 62.30 +/- 1.55 | 95.53 +/- 0.83 |
+| 45 | 204 | pure_distance_optimum | 40.21 +/- 0.22 | 34.68 +/- 1.47 | 34.68 | 58.13 +/- 1.31 | 32.88 +/- 0.37 |
 | 45 | 204 | perishable_upper_bound | N/A | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | N/A |
-| 60 | 166 | slot_lsa | 32.61 | 82.96 +/- 1.47 | 88.06 | 15.17 +/- 1.31 | 35.86 +/- 0.37 |
-| 60 | 166 | slot_lsa_untuned | 32.61 | 37.83 +/- 1.53 | 40.18 | 55.33 +/- 1.36 | 33.02 +/- 0.36 |
-| 60 | 166 | priority_greedy | 32.61 | 94.20 +/- 0.96 | 100.00 | 5.17 +/- 0.85 | 37.42 +/- 0.50 |
-| 60 | 166 | edf_basic | 32.61 | 83.45 +/- 1.26 | 88.61 | 14.73 +/- 1.12 | 50.01 +/- 0.48 |
-| 60 | 166 | rounds_hungarian | 32.61 | 81.05 +/- 1.45 | 86.03 | 16.87 +/- 1.29 | 36.09 +/- 0.40 |
-| 60 | 166 | nearest_greedy | 32.61 | 21.39 +/- 1.43 | 22.69 | 69.97 +/- 1.28 | 26.66 +/- 0.41 |
-| 60 | 166 | fifo | 32.61 | 18.13 +/- 1.22 | 19.23 | 72.87 +/- 1.09 | 50.10 +/- 0.48 |
-| 60 | 166 | random | 32.61 | 22.51 +/- 1.37 | 23.87 | 68.97 +/- 1.21 | 77.62 +/- 1.15 |
-| 60 | 166 | lexi_reference | 32.61 | 94.20 +/- 0.96 | 100.00 | 5.17 +/- 0.85 | 37.62 +/- 0.41 |
+| 60 | 166 | slot_lsa_strict | 32.61 +/- 0.22 | 94.20 +/- 0.96 | 100.00 | 5.17 +/- 0.85 | 33.37 +/- 0.36 |
+| 60 | 166 | slot_lsa_strict_balanced | 32.61 +/- 0.22 | 94.20 +/- 0.96 | 100.00 | 5.17 +/- 0.85 | 37.62 +/- 0.41 |
+| 60 | 166 | slot_lsa_soft | 32.61 +/- 0.22 | 82.96 +/- 1.47 | 88.06 | 15.17 +/- 1.31 | 35.86 +/- 0.37 |
+| 60 | 166 | slot_lsa_untuned | 32.61 +/- 0.22 | 37.83 +/- 1.53 | 40.18 | 55.33 +/- 1.36 | 33.02 +/- 0.36 |
+| 60 | 166 | priority_greedy | 32.61 +/- 0.22 | 94.20 +/- 0.96 | 100.00 | 5.17 +/- 0.85 | 37.42 +/- 0.50 |
+| 60 | 166 | edf_basic | 32.61 +/- 0.22 | 83.45 +/- 1.26 | 88.61 | 14.73 +/- 1.12 | 50.01 +/- 0.48 |
+| 60 | 166 | rounds_hungarian | 32.61 +/- 0.22 | 21.76 +/- 1.34 | 23.09 | 69.63 +/- 1.19 | 26.21 +/- 0.34 |
+| 60 | 166 | nearest_greedy | 32.61 +/- 0.22 | 21.39 +/- 1.43 | 22.69 | 69.97 +/- 1.28 | 26.66 +/- 0.41 |
+| 60 | 166 | fifo | 32.61 +/- 0.22 | 18.13 +/- 1.22 | 19.23 | 72.87 +/- 1.09 | 50.10 +/- 0.48 |
+| 60 | 166 | random | 32.61 +/- 0.22 | 22.51 +/- 1.37 | 23.87 | 68.97 +/- 1.21 | 77.62 +/- 1.15 |
+| 60 | 166 | pure_distance_optimum | 32.61 +/- 0.22 | 25.39 +/- 1.37 | 26.94 | 66.40 +/- 1.22 | 25.96 +/- 0.35 |
 | 60 | 166 | perishable_upper_bound | N/A | 94.20 +/- 0.96 | 100.00 | 5.17 +/- 0.85 | N/A |
 
-## 7. Shelf-Life Sensitivity (`x0.5, x1.0, x1.5`, `TEST_SEEDS = 42..71`, Fixed Tuned Weights)
+## 8. Shelf-Life Sensitivity (`x0.5, x1.0, x1.5`, `TEST_SEEDS = 42..71`, Fixed Mode & Weights)
 | Multiplier | Shelf Lives (m) | Method | Perish Saved % | Pct of Bound % | Spoiled | Vol km | Freshness |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| x0.5 | [45, 60, 90, 120] | slot_lsa | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 73.01 +/- 0.52 | 0.890 |
-| x0.5 | [45, 60, 90, 120] | slot_lsa_untuned | 84.61 +/- 1.21 | 84.61 | 13.70 +/- 1.07 | 71.08 +/- 0.50 | 0.908 |
-| x0.5 | [45, 60, 90, 120] | priority_greedy | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 67.85 +/- 0.59 | 0.890 |
-| x0.5 | [45, 60, 90, 120] | edf_basic | 99.33 +/- 0.30 | 99.33 | 0.60 +/- 0.27 | 100.62 +/- 0.79 | 0.890 |
-| x0.5 | [45, 60, 90, 120] | lexi_reference | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 73.01 +/- 0.52 | 0.890 |
+| x0.5 | [45, 60, 90, 120] | slot_lsa_strict | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 63.24 +/- 0.47 | 0.779 +/- 0.009 |
+| x0.5 | [45, 60, 90, 120] | slot_lsa_strict_balanced | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 73.01 +/- 0.52 | 0.890 +/- 0.006 |
+| x0.5 | [45, 60, 90, 120] | slot_lsa_soft | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 73.01 +/- 0.52 | 0.890 +/- 0.006 |
+| x0.5 | [45, 60, 90, 120] | slot_lsa_untuned | 84.61 +/- 1.21 | 84.61 | 13.70 +/- 1.07 | 71.08 +/- 0.50 | 0.908 +/- 0.005 |
+| x0.5 | [45, 60, 90, 120] | priority_greedy | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 67.85 +/- 0.59 | 0.890 +/- 0.006 |
+| x0.5 | [45, 60, 90, 120] | edf_basic | 99.33 +/- 0.30 | 99.33 | 0.60 +/- 0.27 | 100.62 +/- 0.79 | 0.890 +/- 0.006 |
+| x0.5 | [45, 60, 90, 120] | rounds_hungarian | 44.68 +/- 1.73 | 44.68 | 49.23 +/- 1.54 | 61.89 +/- 0.52 | 0.849 +/- 0.010 |
+| x0.5 | [45, 60, 90, 120] | nearest_greedy | 44.01 +/- 1.70 | 44.01 | 49.83 +/- 1.51 | 63.16 +/- 0.66 | 0.846 +/- 0.009 |
+| x0.5 | [45, 60, 90, 120] | fifo | 44.61 +/- 1.27 | 44.61 | 49.30 +/- 1.13 | 100.28 +/- 0.79 | 0.850 +/- 0.009 |
+| x0.5 | [45, 60, 90, 120] | random | 39.81 +/- 1.82 | 39.81 | 53.57 +/- 1.62 | 156.24 +/- 0.90 | 0.788 +/- 0.015 |
+| x0.5 | [45, 60, 90, 120] | pure_distance_optimum | 57.38 +/- 1.25 | 57.38 | 37.93 +/- 1.11 | 59.88 +/- 0.52 | 0.804 +/- 0.011 |
 | x0.5 | [45, 60, 90, 120] | perishable_upper_bound | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | N/A | N/A |
-| x1.0 | [90, 120, 180, 240] | slot_lsa | 99.55 +/- 0.26 | 99.55 | 0.40 +/- 0.23 | 72.76 +/- 0.52 | 0.943 |
-| x1.0 | [90, 120, 180, 240] | slot_lsa_untuned | 79.81 +/- 0.99 | 79.81 | 17.97 +/- 0.89 | 70.45 +/- 0.51 | 0.950 |
-| x1.0 | [90, 120, 180, 240] | priority_greedy | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 67.86 +/- 0.60 | 0.944 |
-| x1.0 | [90, 120, 180, 240] | edf_basic | 89.29 +/- 1.18 | 89.29 | 9.53 +/- 1.05 | 100.40 +/- 0.86 | 0.942 |
-| x1.0 | [90, 120, 180, 240] | lexi_reference | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 72.88 +/- 0.50 | 0.943 |
+| x1.0 | [90, 120, 180, 240] | slot_lsa_strict | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 62.58 +/- 0.48 | 0.752 +/- 0.010 |
+| x1.0 | [90, 120, 180, 240] | slot_lsa_strict_balanced | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 72.88 +/- 0.50 | 0.943 +/- 0.003 |
+| x1.0 | [90, 120, 180, 240] | slot_lsa_soft | 99.55 +/- 0.26 | 99.55 | 0.40 +/- 0.23 | 72.76 +/- 0.52 | 0.943 +/- 0.003 |
+| x1.0 | [90, 120, 180, 240] | slot_lsa_untuned | 79.81 +/- 0.99 | 79.81 | 17.97 +/- 0.89 | 70.45 +/- 0.51 | 0.950 +/- 0.003 |
+| x1.0 | [90, 120, 180, 240] | priority_greedy | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 67.86 +/- 0.60 | 0.944 +/- 0.003 |
+| x1.0 | [90, 120, 180, 240] | edf_basic | 89.29 +/- 1.18 | 89.29 | 9.53 +/- 1.05 | 100.40 +/- 0.86 | 0.942 +/- 0.003 |
+| x1.0 | [90, 120, 180, 240] | rounds_hungarian | 53.18 +/- 1.60 | 53.18 | 41.67 +/- 1.42 | 61.37 +/- 0.51 | 0.840 +/- 0.012 |
+| x1.0 | [90, 120, 180, 240] | nearest_greedy | 52.88 +/- 1.80 | 52.88 | 41.93 +/- 1.60 | 62.53 +/- 0.63 | 0.835 +/- 0.009 |
+| x1.0 | [90, 120, 180, 240] | fifo | 51.91 +/- 1.18 | 51.91 | 42.80 +/- 1.05 | 100.49 +/- 0.73 | 0.846 +/- 0.010 |
+| x1.0 | [90, 120, 180, 240] | random | 54.98 +/- 1.84 | 54.98 | 40.07 +/- 1.64 | 156.54 +/- 0.94 | 0.753 +/- 0.012 |
+| x1.0 | [90, 120, 180, 240] | pure_distance_optimum | 59.89 +/- 1.06 | 59.89 | 35.70 +/- 0.94 | 59.72 +/- 0.51 | 0.797 +/- 0.013 |
 | x1.0 | [90, 120, 180, 240] | perishable_upper_bound | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | N/A | N/A |
-| x1.5 | [135, 180, 270, 360] | slot_lsa | 98.05 +/- 0.52 | 98.05 | 1.73 +/- 0.46 | 72.34 +/- 0.49 | 0.958 |
-| x1.5 | [135, 180, 270, 360] | slot_lsa_untuned | 75.58 +/- 0.95 | 75.58 | 21.73 +/- 0.84 | 70.09 +/- 0.52 | 0.963 |
-| x1.5 | [135, 180, 270, 360] | priority_greedy | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 67.77 +/- 0.59 | 0.961 |
-| x1.5 | [135, 180, 270, 360] | edf_basic | 78.24 +/- 1.79 | 78.24 | 19.37 +/- 1.59 | 100.32 +/- 0.91 | 0.913 |
-| x1.5 | [135, 180, 270, 360] | lexi_reference | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 72.74 +/- 0.50 | 0.958 |
+| x1.5 | [135, 180, 270, 360] | slot_lsa_strict | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 62.31 +/- 0.48 | 0.762 +/- 0.009 |
+| x1.5 | [135, 180, 270, 360] | slot_lsa_strict_balanced | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 72.74 +/- 0.50 | 0.958 +/- 0.002 |
+| x1.5 | [135, 180, 270, 360] | slot_lsa_soft | 98.05 +/- 0.52 | 98.05 | 1.73 +/- 0.46 | 72.34 +/- 0.49 | 0.958 +/- 0.002 |
+| x1.5 | [135, 180, 270, 360] | slot_lsa_untuned | 75.58 +/- 0.95 | 75.58 | 21.73 +/- 0.84 | 70.09 +/- 0.52 | 0.963 +/- 0.002 |
+| x1.5 | [135, 180, 270, 360] | priority_greedy | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | 67.77 +/- 0.59 | 0.961 +/- 0.002 |
+| x1.5 | [135, 180, 270, 360] | edf_basic | 78.24 +/- 1.79 | 78.24 | 19.37 +/- 1.59 | 100.32 +/- 0.91 | 0.913 +/- 0.008 |
+| x1.5 | [135, 180, 270, 360] | rounds_hungarian | 56.41 +/- 1.43 | 56.41 | 38.80 +/- 1.27 | 61.22 +/- 0.51 | 0.847 +/- 0.013 |
+| x1.5 | [135, 180, 270, 360] | nearest_greedy | 55.99 +/- 1.51 | 55.99 | 39.17 +/- 1.34 | 62.36 +/- 0.61 | 0.844 +/- 0.011 |
+| x1.5 | [135, 180, 270, 360] | fifo | 55.58 +/- 1.04 | 55.58 | 39.53 +/- 0.93 | 100.79 +/- 0.79 | 0.842 +/- 0.009 |
+| x1.5 | [135, 180, 270, 360] | random | 62.47 +/- 1.96 | 62.47 | 33.40 +/- 1.74 | 156.97 +/- 0.82 | 0.769 +/- 0.013 |
+| x1.5 | [135, 180, 270, 360] | pure_distance_optimum | 61.42 +/- 1.16 | 61.42 | 34.33 +/- 1.03 | 59.63 +/- 0.51 | 0.804 +/- 0.011 |
 | x1.5 | [135, 180, 270, 360] | perishable_upper_bound | 100.00 +/- 0.00 | 100.00 | 0.00 +/- 0.00 | N/A | N/A |
 
-## 8. Weight Ablation (`TEST_SEEDS = 42..71`, Fixed Tuned Weights Base)
+## 9. Retained Balanced-Mode Weight Ablation (`TEST_SEEDS = 42..71`)
 | Variant | Weights (D/F/C/U) | Perish Saved % | Spoiled | Vol km | Delta Spoiled | Delta Vol km |
 | --- | --- | --- | --- | --- | --- | --- |
 | full_default | 0.2406/0.1719/0.1375/0.4500 | 99.55 +/- 0.26 | 0.40 +/- 0.23 | 72.76 +/- 0.52 | +0.00 +/- 0.00 | +0.00 +/- 0.00 |
@@ -168,96 +217,95 @@ Why `edf_basic` matches `fifo` distance (`~100 km/vol`): all `411` non-perishabl
 | no_capacity | 0.2790/0.1993/0.0000/0.5217 | 99.96 +/- 0.08 | 0.03 +/- 0.07 | 63.79 +/- 0.50 | -0.37 +/- 0.23 | -8.97 +/- 0.18 |
 | no_urgency | 0.4375/0.3125/0.2500/0.0000 | 54.64 +/- 1.10 | 40.37 +/- 0.98 | 69.35 +/- 0.52 | +39.97 +/- 0.98 | -3.41 +/- 0.21 |
 
-## 9. Slot-by-Slot Demand-Starved Idle Slots (`TEST_SEEDS = 42..71`)
-Early `09:00-09:30` volunteer capacity exceeds initially ready orders (`19-20` orders on average vs. `22` available shifts), leaving the only idle slots of the day (`~2-3` slots). From `09:30` onward, cumulative ready orders strictly exceed available volunteer-slots.
+## 10. Slot-by-Slot Demand-Starved Idle Slots (`TEST_SEEDS = 42..71`)
+| slot_window | volunteers_available | newly_ready_mean | cum_ready_mean | used_slots_mean | idle_slots_mean | note |
+| --- | --- | --- | --- | --- | --- | --- |
+| 09:00-09:30 | 22 | 19.8 | 19.8 | 19.0 | 3.0 | Demand-starved (ready < avail) |
+| 09:30-10:00 | 22 | 40.5 | 60.3 | 22.0 | 0.0 | Supply-saturated |
+| 10:00-10:30 | 22 | 42.3333 | 102.6333 | 22.0 | 0.0 | Supply-saturated |
+| 10:30-11:00 | 22 | 38.4 | 141.0333 | 22.0 | 0.0 | Supply-saturated |
+| 11:00-11:30 | 38 | 40.8333 | 181.8667 | 38.0 | 0.0 | Supply-saturated |
+| 11:30-12:00 | 38 | 38.1667 | 220.0333 | 38.0 | 0.0 | Supply-saturated |
+| 12:00-12:30 | 16 | 41.6 | 261.6333 | 16.0 | 0.0 | Supply-saturated |
+| 12:30-13:00 | 16 | 41.3 | 302.9333 | 16.0 | 0.0 | Supply-saturated |
+| 13:00-13:30 | 16 | 39.7 | 342.6333 | 16.0 | 0.0 | Supply-saturated |
+| 13:30-14:00 | 16 | 39.5667 | 382.2 | 16.0 | 0.0 | Supply-saturated |
+| 14:00-14:30 | 28 | 40.4 | 422.6 | 28.0 | 0.0 | Supply-saturated |
+| 14:30-15:00 | 28 | 37.6667 | 460.2667 | 28.0 | 0.0 | Supply-saturated |
+| 15:00-15:30 | 12 | 39.7333 | 500.0 | 12.0 | 0.0 | Supply-saturated |
+| 15:30-16:00 | 12 | 0.0 | 500.0 | 12.0 | 0.0 | Supply-saturated |
+| 16:00-16:30 | 12 | 0.0 | 500.0 | 12.0 | 0.0 | Supply-saturated |
+| 16:30-17:00 | 12 | 0.0 | 500.0 | 12.0 | 0.0 | Supply-saturated |
 
-| hour_bucket | slot_window | volunteers_available | newly_ready_mean | cum_ready_mean | used_slots_mean | idle_slots_mean | idle_slots_ci | note |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 09:00-10:00 | 09:00-09:30 | 22 | 19.8 | 19.8 | 19.03 | 2.97 | 1.11 | Demand-starved (ready < avail) |
-| 09:00-10:00 | 09:30-10:00 | 22 | 40.5 | 60.3 | 21.97 | 0.03 | 0.07 | Demand-starved (ready < avail) |
-| 10:00-11:00 | 10:00-10:30 | 22 | 42.33 | 102.63 | 22.0 | 0.0 | 0.0 | Supply-saturated |
-| 10:00-11:00 | 10:30-11:00 | 22 | 38.4 | 141.03 | 22.0 | 0.0 | 0.0 | Supply-saturated |
-| 11:00-12:00 | 11:00-11:30 | 38 | 40.83 | 181.87 | 38.0 | 0.0 | 0.0 | Supply-saturated |
-| 11:00-12:00 | 11:30-12:00 | 38 | 38.17 | 220.03 | 38.0 | 0.0 | 0.0 | Supply-saturated |
-| 12:00-13:00 | 12:00-12:30 | 16 | 41.6 | 261.63 | 16.0 | 0.0 | 0.0 | Supply-saturated |
-| 12:00-13:00 | 12:30-13:00 | 16 | 41.3 | 302.93 | 16.0 | 0.0 | 0.0 | Supply-saturated |
-| 13:00-14:00 | 13:00-13:30 | 16 | 39.7 | 342.63 | 16.0 | 0.0 | 0.0 | Supply-saturated |
-| 13:00-14:00 | 13:30-14:00 | 16 | 39.57 | 382.2 | 16.0 | 0.0 | 0.0 | Supply-saturated |
-| 14:00-15:00 | 14:00-14:30 | 28 | 40.4 | 422.6 | 28.0 | 0.0 | 0.0 | Supply-saturated |
-| 14:00-15:00 | 14:30-15:00 | 28 | 37.67 | 460.27 | 28.0 | 0.0 | 0.0 | Supply-saturated |
-| 15:00-16:00 | 15:00-15:30 | 12 | 39.73 | 500.0 | 12.0 | 0.0 | 0.0 | Supply-saturated |
-| 15:00-16:00 | 15:30-16:00 | 12 | 0.0 | 500.0 | 12.0 | 0.0 | 0.0 | Supply-saturated |
-| 16:00-17:00 | 16:00-16:30 | 12 | 0.0 | 500.0 | 12.0 | 0.0 | 0.0 | Supply-saturated |
-| 16:00-17:00 | 16:30-17:00 | 12 | 0.0 | 500.0 | 12.0 | 0.0 | 0.0 | Supply-saturated |
-
-## 10. Perishable Orders Ready vs. Served by Hour (`TEST_SEEDS = 42..71`)
-| hour_window | perishable_ready_mean | slot_lsa_served_mean | slot_lsa_saved_pct | priority_greedy_served_mean | priority_greedy_saved_pct | edf_basic_served_mean | edf_basic_saved_pct |
+## 11. Perishable Orders Ready vs. Served by Hour (`TEST_SEEDS = 42..71`)
+| hour_window | perishable_ready_mean | slot_lsa_strict_served_mean | slot_lsa_strict_saved_pct | priority_greedy_served_mean | priority_greedy_saved_pct | edf_basic_served_mean | edf_basic_saved_pct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 09:00-10:00 | 14.1 | 14.1 | 100.0 | 14.1 | 100.0 | 14.1 | 100.0 |
 | 10:00-11:00 | 14.77 | 14.77 | 100.0 | 14.77 | 100.0 | 14.77 | 100.0 |
 | 11:00-12:00 | 15.0 | 15.0 | 100.0 | 15.0 | 100.0 | 15.0 | 100.0 |
-| 12:00-13:00 | 14.33 | 14.3 | 99.77 | 14.33 | 100.0 | 14.33 | 100.0 |
-| 13:00-14:00 | 14.27 | 14.2 | 99.53 | 14.27 | 100.0 | 12.67 | 88.79 |
-| 14:00-15:00 | 13.4 | 13.17 | 98.26 | 13.4 | 100.0 | 8.07 | 60.2 |
-| 15:00-16:00 | 3.13 | 3.07 | 97.87 | 3.13 | 100.0 | 0.53 | 17.02 |
+| 12:00-13:00 | 14.33 | 14.33 | 100.0 | 14.33 | 100.0 | 14.33 | 100.0 |
+| 13:00-14:00 | 14.27 | 14.27 | 100.0 | 14.27 | 100.0 | 12.67 | 88.79 |
+| 14:00-15:00 | 13.4 | 13.4 | 100.0 | 13.4 | 100.0 | 8.07 | 60.2 |
+| 15:00-16:00 | 3.13 | 3.13 | 100.0 | 3.13 | 100.0 | 0.53 | 17.02 |
 | 16:00-17:00 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |
 
-## 11. Synthetic Scalability (Jittered Replication, Tuned Weights)
+## 12. Synthetic Scalability (Jittered Replication, Strict Default Mode)
 | n_orders | n_volunteers | feasible_edges | served_orders | solve_time_ms | synthetic_replicated | simulated |
 | --- | --- | --- | --- | --- | --- | --- |
-| 500 | 50 | 82204 | 329 | 34.28 | False | True |
-| 1000 | 100 | 328852 | 656 | 180.55 | True | True |
-| 2000 | 200 | 1320848 | 1317 | 1061.69 | True | True |
-| 5000 | 500 | 8289640 | 3281 | 14421.42 | True | True |
+| 500 | 50 | 82204 | 329 | 31.88 | False | True |
+| 1000 | 100 | 328852 | 656 | 170.76 | True | True |
+| 2000 | 200 | 1320848 | 1317 | 950.28 | True | True |
+| 5000 | 500 | 8289640 | 3281 | 12922.48 | True | True |
 
-## 12. Observed Runtime Breakdown
+## 13. Observed Runtime Breakdown
 | Stage | Duration_ms |
 | --- | --- |
-| Cleaning pipeline (500 orders, 50 volunteers) | 16.91 |
-| Urgency tuning (9 candidates x 30 TUNING_SEEDS) | 10153.27 |
-| Exact slot_lsa solve (N=500, V=50) | 34.44 |
-| Order explanation (3 counterfactual re-solves) | 53.26 |
-| Full 30-seed test evaluation suite | 72444.87 |
-| Tableau CSV export (8 CSVs) | 57.36 |
-| Scalability N=5000 (synthetic) | 14421.42 |
+| Cleaning pipeline (500 orders, 50 volunteers) | 22.68 |
+| Retained soft-mode tuning (9 x 30 TUNING_SEEDS) | 10346.84 |
+| Exact slot_lsa_strict solve (N=500, V=50) | 32.48 |
+| Order explanation (3 counterfactual re-solves) | 44.47 |
+| Full 30-seed test evaluation suite | 105194.64 |
+| Tableau CSV export (8 CSVs) | 59.35 |
+| Scalability N=5000 (synthetic strict) | 12922.48 |
 
 ---
 
-## 13. Figures
+## 14. Figures
 
-- `figures/fig1_baseline_comparison.png` (`.svg`): 30-test-seed mean and 95% CI bars for perishables saved (%) and volunteer route distance (km) across all methods and `lexi_reference`.
-- `figures/fig2_pareto_tradeoff.png` (`.svg`): 30-test-seed Pareto trade-off between mean volunteer distance (km) and spoiled perishable count with 95% x/y CIs per method plus the `slot_lsa` urgency sweep curve and highlighted tuned point (`w_u=0.45`).
-- `figures/fig3_supply_sensitivity.png` (`.svg`): 30-test-seed perishables saved (%) across slot durations (`15m–60m`) at fixed tuned weights.
-- `figures/fig4_paired_differences.png` (`.svg`): Per-seed differences (`slot_lsa` tuned minus `priority_greedy`) across `TEST_SEEDS` (`42..71`).
-- `figures/fig5_dispatch_timeline.png` (`.svg`): Tuned `slot_lsa` volunteer shift-by-slot schedule on seed `42`.
+- `figures/fig1_baseline_comparison.png` (`.svg`): 30-test-seed mean and 95% CI bars across all 11 solvable methods and reference bounds.
+- `figures/fig2_pareto_tradeoff.png` (`.svg`): 30-test-seed Pareto trade-off between volunteer distance and spoiled perishables.
+- `figures/fig3_supply_sensitivity.png` (`.svg`): 30-test-seed perishables saved (%) across slot durations (`15m–60m`).
+- `figures/fig4_paired_differences.png` (`.svg`): Per-seed differences (`slot_lsa_strict` minus `priority_greedy`).
+- `figures/fig5_dispatch_timeline.png` (`.svg`): Strict default `slot_lsa_strict` schedule on seed `42`.
 - `figures/fig6_scalability.png` (`.svg`): Log-log runtime scaling across synthetic order counts `N` in `{500, 1000, 2000, 5000}`.
-- `figures/fig7_pct_upper_bound.png` (`.svg`): 30-test-seed perishables saved expressed as percentage of `perishable_upper_bound` with 95% CI bars.
+- `figures/fig7_pct_upper_bound.png` (`.svg`): Perishables saved as percentage of `perishable_upper_bound`.
 - `figures/fig8_map_screenshot.png`: Dashboard map view.
 - `figures/fig9_explain_panel_screenshot.png`: Counterfactual order explanation panel.
+- `figures/fig10_secondary_sensitivity.png` (`.svg`): Price (km) vs. benefit for Freshness and Capacity weights (`0.0–0.4`) in strict mode.
 
 ---
 
 ## Appendix: Paired Wilcoxon Signed-Rank Tests (`TEST_SEEDS = 42..71`)
-*Statistical scope note: The 30 test seeds are Monte Carlo simulation replicates over the same 500 Pittsburgh FoodGo orders and 50 volunteers. Small p-values reflect simulation replication count for the fixed instance rather than real-world out-of-sample generalisation.*
+*Statistical scope note: The 30 test seeds are Monte Carlo simulation replicates over the same 500 Pittsburgh FoodGo orders and 50 volunteers.*
 
 | comparison | kpi | mean_diff | ci_low | ci_high | ci_half_width | wilcoxon_statistic | p_value | rank_biserial_r |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| slot_lsa - priority_greedy | perishable_spoiled_count | 0.4 | 0.1679 | 0.6321 | 0.2321 | 0.0 | 0.001953125 | 1.0 |
-| slot_lsa - priority_greedy | mean_volunteer_km | 4.8978 | 4.6336 | 5.1619 | 0.2641 | 0.0 | 1.862645e-09 | 1.0 |
-| slot_lsa - priority_greedy | perishable_served_pct | -0.4487 | -0.7092 | -0.1881 | 0.2606 | 0.0 | 0.001953125 | -1.0 |
-| slot_lsa - priority_greedy | mean_freshness_at_pickup | -0.0016 | -0.0022 | -0.001 | 0.0006 | 4.0 | 1.66893e-06 | -0.971 |
-| slot_lsa - edf_basic | perishable_spoiled_count | -9.1333 | -10.1559 | -8.1108 | 1.0225 | 0.0 | 1.862645e-09 | -1.0 |
-| slot_lsa - edf_basic | mean_volunteer_km | -27.6488 | -28.5123 | -26.7853 | 0.8635 | 0.0 | 1.862645e-09 | -1.0 |
-| slot_lsa - edf_basic | perishable_served_pct | 10.264 | 9.1157 | 11.4123 | 1.1483 | 0.0 | 1.862645e-09 | 1.0 |
-| slot_lsa - edf_basic | mean_freshness_at_pickup | 0.0009 | -0.0003 | 0.0021 | 0.0012 | 164.5 | 0.1705984 | 0.2925 |
-| slot_lsa - slot_lsa_untuned | perishable_spoiled_count | -17.5667 | -18.4529 | -16.6804 | 0.8863 | 0.0 | 1.862645e-09 | -1.0 |
-| slot_lsa - slot_lsa_untuned | mean_volunteer_km | 2.3077 | 2.0881 | 2.5272 | 0.2195 | 0.0 | 1.862645e-09 | 1.0 |
-| slot_lsa - slot_lsa_untuned | perishable_served_pct | 19.738 | 18.7421 | 20.7339 | 0.9959 | 0.0 | 1.862645e-09 | 1.0 |
-| slot_lsa - slot_lsa_untuned | mean_freshness_at_pickup | -0.0071 | -0.0085 | -0.0057 | 0.0014 | 0.0 | 1.862645e-09 | -1.0 |
-| slot_lsa - rounds_hungarian | perishable_spoiled_count | -1.0333 | -1.4549 | -0.6117 | 0.4216 | 0.0 | 3.814697e-06 | -1.0 |
-| slot_lsa - rounds_hungarian | mean_volunteer_km | -3.5919 | -3.8956 | -3.2882 | 0.3037 | 0.0 | 1.862645e-09 | -1.0 |
-| slot_lsa - rounds_hungarian | perishable_served_pct | 1.1613 | 0.6874 | 1.6353 | 0.474 | 0.0 | 3.814697e-06 | 1.0 |
-| slot_lsa - rounds_hungarian | mean_freshness_at_pickup | -0.0013 | -0.0021 | -0.0006 | 0.0007 | 27.5 | 0.0001754761 | -0.8167 |
+| slot_lsa_strict - priority_greedy | perishable_spoiled_count | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 1.0 | 0.0 |
+| slot_lsa_strict - priority_greedy | mean_volunteer_km | -5.2775 | -5.4947 | -5.0602 | 0.2173 | 0.0 | 1.862645e-09 | -1.0 |
+| slot_lsa_strict - priority_greedy | perishable_served_pct | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 1.0 | 0.0 |
+| slot_lsa_strict - priority_greedy | mean_freshness_at_pickup | -0.192 | -0.2026 | -0.1814 | 0.0106 | 0.0 | 1.862645e-09 | -1.0 |
+| slot_lsa_strict - edf_basic | perishable_spoiled_count | -9.5333 | -10.5837 | -8.483 | 1.0504 | 0.0 | 1.862645e-09 | -1.0 |
+| slot_lsa_strict - edf_basic | mean_volunteer_km | -37.824 | -38.6439 | -37.0041 | 0.8199 | 0.0 | 1.862645e-09 | -1.0 |
+| slot_lsa_strict - edf_basic | perishable_served_pct | 10.7127 | 9.533 | 11.8923 | 1.1796 | 0.0 | 1.862645e-09 | 1.0 |
+| slot_lsa_strict - edf_basic | mean_freshness_at_pickup | -0.1895 | -0.2004 | -0.1787 | 0.0108 | 0.0 | 1.862645e-09 | -1.0 |
+| slot_lsa_strict - rounds_hungarian | perishable_spoiled_count | -41.6667 | -43.0888 | -40.2445 | 1.4222 | 0.0 | 1.862645e-09 | -1.0 |
+| slot_lsa_strict - rounds_hungarian | mean_volunteer_km | 1.2148 | 1.0841 | 1.3454 | 0.1306 | 0.0 | 1.862645e-09 | 1.0 |
+| slot_lsa_strict - rounds_hungarian | perishable_served_pct | 46.8163 | 45.2182 | 48.4145 | 1.5982 | 0.0 | 1.862645e-09 | 1.0 |
+| slot_lsa_strict - rounds_hungarian | mean_freshness_at_pickup | -0.0878 | -0.1018 | -0.0738 | 0.014 | 0.0 | 1.862645e-09 | -1.0 |
+| slot_lsa_strict - slot_lsa_soft | perishable_spoiled_count | -0.4 | -0.6321 | -0.1679 | 0.2321 | 0.0 | 0.001953125 | -1.0 |
+| slot_lsa_strict - slot_lsa_soft | mean_volunteer_km | -10.1752 | -10.4132 | -9.9373 | 0.238 | 0.0 | 1.862645e-09 | -1.0 |
+| slot_lsa_strict - slot_lsa_soft | perishable_served_pct | 0.4487 | 0.1881 | 0.7092 | 0.2606 | 0.0 | 0.001953125 | 1.0 |
+| slot_lsa_strict - slot_lsa_soft | mean_freshness_at_pickup | -0.1905 | -0.201 | -0.18 | 0.0105 | 0.0 | 1.862645e-09 | -1.0 |
 
 ---
 
@@ -265,5 +313,6 @@ Early `09:00-09:30` volunteer capacity exceeds initially ready orders (`19-20` o
 
 ```bash
 make setup
+make data
 make results
 ```

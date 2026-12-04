@@ -1,9 +1,9 @@
-hour_window,perishable_ready_mean,slot_lsa_served_mean,slot_lsa_saved_pct,priority_greedy_served_mean,priority_greedy_saved_pct,edf_basic_served_mean,edf_basic_saved_pct
+hour_window,perishable_ready_mean,slot_lsa_strict_served_mean,slot_lsa_strict_saved_pct,priority_greedy_served_mean,priority_greedy_saved_pct,edf_basic_served_mean,edf_basic_saved_pct
 09:00-10:00,14.1,14.1,100.0,14.1,100.0,14.1,100.0
 10:00-11:00,14.77,14.77,100.0,14.77,100.0,14.77,100.0
 11:00-12:00,15.0,15.0,100.0,15.0,100.0,15.0,100.0
-12:00-13:00,14.33,14.3,99.77,14.33,100.0,14.33,100.0
-13:00-14:00,14.27,14.2,99.53,14.27,100.0,12.67,88.79
-14:00-15:00,13.4,13.17,98.26,13.4,100.0,8.07,60.2
-15:00-16:00,3.13,3.07,97.87,3.13,100.0,0.53,17.02
+12:00-13:00,14.33,14.33,100.0,14.33,100.0,14.33,100.0
+13:00-14:00,14.27,14.27,100.0,14.27,100.0,12.67,88.79
+14:00-15:00,13.4,13.4,100.0,13.4,100.0,8.07,60.2
+15:00-16:00,3.13,3.13,100.0,3.13,100.0,0.53,17.02
 16:00-17:00,0.0,0.0,0.0,0.0,0.0,0.0,0.0
